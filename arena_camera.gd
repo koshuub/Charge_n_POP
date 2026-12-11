@@ -21,8 +21,11 @@ func _ready() -> void:
 
 
 func shake(intensity: float, duration: float = 0.12) -> void:
-	if intensity >= _shake_intensity or _shake_timer <= 0.0:
-		_shake_intensity = intensity
+	if not GameConfig.screen_shake_enabled:
+		return
+	var scaled := intensity * GameConfig.screen_shake_scale
+	if scaled >= _shake_intensity or _shake_timer <= 0.0:
+		_shake_intensity = scaled
 		_shake_duration = maxf(duration, 0.01)
 		_shake_timer = _shake_duration
 

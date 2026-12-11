@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/powerups.png" id="2_powerups_tex"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_powerup"]
-radius = 14.0
+radius = 15.0
 
 [node name="Powerup" type="Area2D"]
 collision_layer = 8
@@ -12,7 +12,7 @@ collision_mask = 2
 script = ExtResource("1_powerup")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
-scale = Vector2(1.5, 1.5)
+scale = Vector2(1.4, 1.4)
 texture = ExtResource("2_powerups_tex")
 region_enabled = true
 region_rect = Rect2(0, 0, 16, 16)

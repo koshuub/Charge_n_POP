@@ -12,6 +12,8 @@ collision_mask = 3
 script = ExtResource("1_arrow")
 
 [node name="Trail" type="Line2D" parent="."]
+visible = false
+top_level = true
 width = 3.0
 default_color = Color(1, 1, 1, 0.65)
 joint_mode = 2

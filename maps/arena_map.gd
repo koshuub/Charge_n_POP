@@ -1,8 +1,11 @@
 extends Node2D
 
-## Modular arena map base script providing SpawnPoints and valid floor sampling.
+## Modular arena map base script providing color theme, SpawnPoints, and floor sampling.
 
 const FLOOR_ATLAS_COORDS := Vector2i(0, 0)
+
+@export var tile_tint: Color = Color.WHITE
+@export var backdrop_color: Color = Color("#161b29")
 
 @onready var tile_map_layer: TileMapLayer = GameConfig.get_node_safe(self, "TileMapLayer", "ArenaMap")
 @onready var spawn_points_root: Node2D = GameConfig.get_node_safe(self, "SpawnPoints", "ArenaMap")
@@ -11,6 +14,9 @@ var _floor_cells: Array[Vector2i] = []
 
 
 func _ready() -> void:
+	if tile_map_layer:
+		tile_map_layer.modulate = tile_tint
+	RenderingServer.set_default_clear_color(backdrop_color)
 	_cache_floor_cells()
 
 

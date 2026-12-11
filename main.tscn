@@ -1,30 +1,31 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://ilgkft05f417"]
 
-[ext_resource type="Script" path="res://main.gd" id="1_main"]
-[ext_resource type="Script" path="res://arena_camera.gd" id="2_camera"]
+[ext_resource type="Script" uid="uid://be6kye4na0u3a" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bj11vdwn2gx8e" path="res://arena_camera.gd" id="2_camera"]
 [ext_resource type="Theme" path="res://ui/game_theme.tres" id="3_theme"]
+[ext_resource type="Script" uid="uid://rjrwtts2csdd" path="res://ui/bopl_backdrop.gd" id="4_backdrop"]
 
-[node name="Main" type="Node2D"]
+[node name="Main" type="Node2D" unique_id=469159910]
 script = ExtResource("1_main")
 
-[node name="MapContainer" type="Node2D" parent="."]
+[node name="MapContainer" type="Node2D" parent="." unique_id=1996284734]
 
-[node name="Players" type="Node2D" parent="."]
+[node name="Players" type="Node2D" parent="." unique_id=1294460111]
 
-[node name="Arrows" type="Node2D" parent="."]
+[node name="Arrows" type="Node2D" parent="." unique_id=648035343]
 
-[node name="Powerups" type="Node2D" parent="."]
+[node name="Powerups" type="Node2D" parent="." unique_id=590739300]
 
-[node name="PowerupTimer" type="Timer" parent="."]
+[node name="PowerupTimer" type="Timer" parent="." unique_id=2107817468]
 wait_time = 6.5
 
-[node name="ArenaCamera" type="Camera2D" parent="."]
+[node name="ArenaCamera" type="Camera2D" parent="." unique_id=889623622]
 position = Vector2(480, 270)
 script = ExtResource("2_camera")
 
-[node name="UI" type="CanvasLayer" parent="."]
+[node name="UI" type="CanvasLayer" parent="." unique_id=1708668036]
 
-[node name="Lobby" type="Control" parent="UI"]
+[node name="HomeScreen" type="Control" parent="UI" unique_id=1888425618]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -33,16 +34,237 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_theme")
 
-[node name="Dimmer" type="ColorRect" parent="UI/Lobby"]
+[node name="Backdrop" type="Control" parent="UI/HomeScreen" unique_id=1684615631]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.05, 0.09, 0.72)
+script = ExtResource("4_backdrop")
 
-[node name="Panel" type="PanelContainer" parent="UI/Lobby"]
+[node name="QuickHelpBtn" type="Button" parent="UI/HomeScreen" unique_id=1272366978]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 14.0
+offset_right = 52.0
+offset_bottom = 52.0
+text = "?"
+
+[node name="CenterBox" type="VBoxContainer" parent="UI/HomeScreen" unique_id=1857684560]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -165.0
+offset_top = -225.0
+offset_right = 165.0
+offset_bottom = 225.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Title" type="Label" parent="UI/HomeScreen/CenterBox" unique_id=1468722688]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.717647, 0.011765, 1)
+theme_override_colors/font_shadow_color = Color(0.058824, 0.05098, 0.117647, 0.95)
+theme_override_constants/shadow_offset_y = 3
+text = "UNHAPPY"
+horizontal_alignment = 1
+
+[node name="PlayBtn" type="Button" parent="UI/HomeScreen/CenterBox" unique_id=670641164]
+custom_minimum_size = Vector2(260, 54)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "PLAY"
+
+[node name="MapRow" type="HBoxContainer" parent="UI/HomeScreen/CenterBox" unique_id=538719127]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 8
+
+[node name="PrevMap" type="Button" parent="UI/HomeScreen/CenterBox/MapRow" unique_id=400391740]
+custom_minimum_size = Vector2(46, 44)
+layout_mode = 2
+text = "<"
+
+[node name="MapPill" type="PanelContainer" parent="UI/HomeScreen/CenterBox/MapRow" unique_id=626075994]
+custom_minimum_size = Vector2(210, 44)
+layout_mode = 2
+
+[node name="HBox" type="HBoxContainer" parent="UI/HomeScreen/CenterBox/MapRow/MapPill" unique_id=1249679683]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MapSwatch" type="ColorRect" parent="UI/HomeScreen/CenterBox/MapRow/MapPill/HBox" unique_id=857874307]
+custom_minimum_size = Vector2(10, 0)
+layout_mode = 2
+color = Color(0.388, 0.643, 1, 1)
+
+[node name="MapInfo" type="VBoxContainer" parent="UI/HomeScreen/CenterBox/MapRow/MapPill/HBox" unique_id=1053821720]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="MapName" type="Label" parent="UI/HomeScreen/CenterBox/MapRow/MapPill/HBox/MapInfo" unique_id=361635480]
+layout_mode = 2
+text = "Classic Arena (1/6)"
+horizontal_alignment = 1
+
+[node name="MapDesc" type="Label" parent="UI/HomeScreen/CenterBox/MapRow/MapPill/HBox/MapInfo" unique_id=737127885]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.95, 1, 1)
+text = "Slate Night • Balanced cover"
+horizontal_alignment = 1
+
+[node name="NextMap" type="Button" parent="UI/HomeScreen/CenterBox/MapRow" unique_id=1580989322]
+custom_minimum_size = Vector2(46, 44)
+layout_mode = 2
+text = ">"
+
+[node name="NamesBtn" type="Button" parent="UI/HomeScreen/CenterBox" unique_id=2087899258]
+custom_minimum_size = Vector2(210, 42)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "NAMES"
+
+[node name="SettingsBtn" type="Button" parent="UI/HomeScreen/CenterBox" unique_id=1216022997]
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "SETTINGS"
+
+[node name="ControlsBtn" type="Button" parent="UI/HomeScreen/CenterBox" unique_id=1777525827]
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "CONTROLS"
+
+[node name="AutoRotate" type="CheckBox" parent="UI/HomeScreen/CenterBox" unique_id=2120882283]
+layout_mode = 2
+size_flags_horizontal = 4
+button_pressed = true
+text = "Auto-rotate arena"
+
+[node name="PlayModeScreen" type="Control" parent="UI" unique_id=1709536393]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Backdrop" type="Control" parent="UI/PlayModeScreen" unique_id=1010386016]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_backdrop")
+
+[node name="Panel" type="PanelContainer" parent="UI/PlayModeScreen" unique_id=1554866820]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -245.0
+offset_top = -140.0
+offset_right = 245.0
+offset_bottom = 140.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/PlayModeScreen/Panel" unique_id=736289343]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="UI/PlayModeScreen/Panel/VBox" unique_id=1457317971]
+layout_mode = 2
+text = "PLAY ARENA"
+horizontal_alignment = 1
+
+[node name="HostBtn" type="Button" parent="UI/PlayModeScreen/Panel/VBox" unique_id=1416564280]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "HOST MATCH (LOCAL / LAN)"
+
+[node name="JoinRow" type="HBoxContainer" parent="UI/PlayModeScreen/Panel/VBox" unique_id=278726920]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AddressInput" type="LineEdit" parent="UI/PlayModeScreen/Panel/VBox/JoinRow" unique_id=322221309]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1"
+placeholder_text = "Host IP Address"
+
+[node name="PortInput" type="SpinBox" parent="UI/PlayModeScreen/Panel/VBox/JoinRow" unique_id=1749592208]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+min_value = 1024.0
+max_value = 65535.0
+value = 24567.0
+prefix = ":"
+
+[node name="JoinBtn" type="Button" parent="UI/PlayModeScreen/Panel/VBox/JoinRow" unique_id=1854885494]
+custom_minimum_size = Vector2(98, 42)
+layout_mode = 2
+text = "JOIN"
+
+[node name="NetStatus" type="Label" parent="UI/PlayModeScreen/Panel/VBox" unique_id=1594832728]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
+text = "Default port 24567 • Host a match or enter IP + Port"
+horizontal_alignment = 1
+
+[node name="BackBtn" type="Button" parent="UI/PlayModeScreen/Panel/VBox" unique_id=19208339]
+custom_minimum_size = Vector2(140, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="HostLobby" type="Control" parent="UI" unique_id=1140108194]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Backdrop" type="Control" parent="UI/HostLobby" unique_id=647372936]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_backdrop")
+
+[node name="Title" type="Label" parent="UI/HostLobby" unique_id=1142867353]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_top = 14.0
+offset_right = -18.0
+offset_bottom = 42.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.180392, 0.768627, 0.713725, 1)
+text = "LOCAL GAME"
+horizontal_alignment = 2
+
+[node name="MainCol" type="VBoxContainer" parent="UI/HostLobby" unique_id=1786456803]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -50,143 +272,48 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -360.0
-offset_top = -205.0
+offset_top = -230.0
 offset_right = 360.0
-offset_bottom = 205.0
+offset_bottom = 230.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 14
+alignment = 1
 
-[node name="VBox" type="VBoxContainer" parent="UI/Lobby/Panel"]
+[node name="SlotsRow" type="HBoxContainer" parent="UI/HostLobby/MainCol" unique_id=480338736]
+custom_minimum_size = Vector2(0, 325)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 22
+alignment = 1
 
-[node name="Title" type="Label" parent="UI/Lobby/Panel/VBox"]
+[node name="LobbyHint" type="Label" parent="UI/HostLobby/MainCol" unique_id=1185663114]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.42, 1)
-theme_override_font_size = 24
-text = "UNHAPPY ARENA"
+theme_override_colors/font_color = Color(0.84, 0.82, 0.93, 1)
+theme_override_colors/font_shadow_color = Color(0.06, 0.05, 0.12, 0.85)
+text = "Press [A] (Controller) or [Space] (Keyboard) to Join/Leave"
 horizontal_alignment = 1
 
-[node name="Subtitle" type="Label" parent="UI/Lobby/Panel/VBox"]
+[node name="ActionRow" type="HBoxContainer" parent="UI/HostLobby/MainCol" unique_id=1920424574]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.82, 0.94, 1)
-theme_override_font_size = 13
-text = "Local Arena Match  •  2-4 Players  •  Bouncing Arrows & Slime Bash"
-horizontal_alignment = 1
+theme_override_constants/separation = 12
+alignment = 1
 
-[node name="MapRow" type="HBoxContainer" parent="UI/Lobby/Panel/VBox"]
+[node name="StartMatch" type="Button" parent="UI/HostLobby/MainCol/ActionRow" unique_id=973205412]
+custom_minimum_size = Vector2(240, 46)
 layout_mode = 2
-theme_override_constants/separation = 10
+text = "START MATCH"
 
-[node name="PrevMap" type="Button" parent="UI/Lobby/Panel/VBox/MapRow"]
-custom_minimum_size = Vector2(46, 44)
+[node name="EditNamesBtn" type="Button" parent="UI/HostLobby/MainCol/ActionRow" unique_id=140827064]
+custom_minimum_size = Vector2(140, 46)
 layout_mode = 2
-text = "<"
+text = "EDIT NAMES"
 
-[node name="MapInfo" type="VBoxContainer" parent="UI/Lobby/Panel/VBox/MapRow"]
+[node name="BackBtn" type="Button" parent="UI/HostLobby/MainCol/ActionRow" unique_id=133007020]
+custom_minimum_size = Vector2(115, 46)
 layout_mode = 2
-size_flags_horizontal = 3
+text = "BACK"
 
-[node name="MapName" type="Label" parent="UI/Lobby/Panel/VBox/MapRow/MapInfo"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.58, 0.88, 1, 1)
-theme_override_font_size = 17
-text = "Classic Arena"
-horizontal_alignment = 1
-
-[node name="MapDesc" type="Label" parent="UI/Lobby/Panel/VBox/MapRow/MapInfo"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.81, 0.91, 1)
-theme_override_font_size = 12
-text = "Balanced cover & open center skirmishes"
-horizontal_alignment = 1
-
-[node name="NextMap" type="Button" parent="UI/Lobby/Panel/VBox/MapRow"]
-custom_minimum_size = Vector2(46, 44)
-layout_mode = 2
-text = ">"
-
-[node name="AutoRotate" type="CheckBox" parent="UI/Lobby/Panel/VBox"]
-layout_mode = 2
-size_flags_horizontal = 4
-button_pressed = true
-text = "Auto-rotate arena between rounds"
-
-[node name="SlotsRow" type="HBoxContainer" parent="UI/Lobby/Panel/VBox"]
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="LobbyHint" type="Label" parent="UI/Lobby/Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.84, 0.94, 1)
-theme_override_font_size = 12
-text = "Press [A] on a controller or [Space] for Keyboard to join/leave"
-horizontal_alignment = 1
-
-[node name="StartMatch" type="Button" parent="UI/Lobby/Panel/VBox"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-text = "Start Arena Match"
-
-[node name="ControlsPrompt" type="Label" parent="UI/Lobby/Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.66, 0.73, 0.85, 1)
-theme_override_font_size = 11
-text = "[WASD/L-Stick] Move  |  [Hold LMB/RT] 1.0s Charge Bow  |  [RMB/LT] Bash  |  [Space/A] Dash  |  [F/B] Parry"
-horizontal_alignment = 1
-
-[node name="HUD" type="Control" parent="UI"]
-visible = false
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme = ExtResource("3_theme")
-
-[node name="TopBar" type="VBoxContainer" parent="UI/HUD"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 12.0
-offset_top = 8.0
-offset_right = -12.0
-offset_bottom = 86.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="MapBadge" type="Label" parent="UI/HUD/TopBar"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.91, 1, 0.92)
-theme_override_font_size = 12
-text = "Classic Arena • Round 1"
-horizontal_alignment = 1
-
-[node name="CardsRow" type="HBoxContainer" parent="UI/HUD/TopBar"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="BottomControls" type="Label" parent="UI/HUD"]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -22.0
-offset_bottom = -4.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_colors/font_color = Color(0.86, 0.9, 0.98, 0.72)
-theme_override_font_size = 11
-text = "[WASD / L-Stick] Move  •  [Hold LMB / RT] Charge Bow  •  [RMB / LT] Bash  •  [Space / A] Dash  •  [F / B] Parry"
-horizontal_alignment = 1
-
-[node name="RoundBanner" type="Control" parent="UI"]
+[node name="NamesScreen" type="Control" parent="UI" unique_id=1392862774]
 visible = false
 layout_mode = 3
 anchors_preset = 15
@@ -196,58 +323,413 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_theme")
 
-[node name="Dimmer" type="ColorRect" parent="UI/RoundBanner"]
+[node name="Backdrop" type="Control" parent="UI/NamesScreen" unique_id=2044728188]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.08, 0.58)
+script = ExtResource("4_backdrop")
 
-[node name="Panel" type="PanelContainer" parent="UI/RoundBanner"]
+[node name="Panel" type="PanelContainer" parent="UI/NamesScreen" unique_id=2063327918]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -95.0
-offset_right = 220.0
-offset_bottom = 95.0
+offset_left = -250.0
+offset_top = -170.0
+offset_right = 250.0
+offset_bottom = 170.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="VBox" type="VBoxContainer" parent="UI/RoundBanner/Panel"]
+[node name="VBox" type="VBoxContainer" parent="UI/NamesScreen/Panel" unique_id=860039328]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="WinnerTitle" type="Label" parent="UI/RoundBanner/Panel/VBox"]
+[node name="Title" type="Label" parent="UI/NamesScreen/Panel/VBox" unique_id=1867787346]
 layout_mode = 2
-theme_override_font_size = 22
-text = "RED WINS!"
+text = "PLAYER NAMES"
 horizontal_alignment = 1
 
-[node name="WinnerSub" type="Label" parent="UI/RoundBanner/Panel/VBox"]
+[node name="NameRows" type="VBoxContainer" parent="UI/NamesScreen/Panel/VBox" unique_id=261590221]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.84, 0.95, 1)
-theme_override_font_size = 13
-text = "Ready for the next round?"
-horizontal_alignment = 1
+size_flags_vertical = 3
+theme_override_constants/separation = 8
 
-[node name="Buttons" type="HBoxContainer" parent="UI/RoundBanner/Panel/VBox"]
+[node name="Buttons" type="HBoxContainer" parent="UI/NamesScreen/Panel/VBox" unique_id=2038695933]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Rematch" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+[node name="RandomizeBtn" type="Button" parent="UI/NamesScreen/Panel/VBox/Buttons" unique_id=1506220052]
+custom_minimum_size = Vector2(150, 42)
 layout_mode = 2
-size_flags_horizontal = 3
-text = "Next Round"
+text = "RANDOMIZE"
 
-[node name="ChangeMap" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+[node name="DoneBtn" type="Button" parent="UI/NamesScreen/Panel/VBox/Buttons" unique_id=523528448]
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Change Map"
+text = "SAVE & BACK"
+
+[node name="Settings" type="Control" parent="UI" unique_id=81982180]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Backdrop" type="Control" parent="UI/Settings" unique_id=1819256205]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_backdrop")
+
+[node name="Panel" type="PanelContainer" parent="UI/Settings" unique_id=1076478253]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -350.0
+offset_top = -205.0
+offset_right = 350.0
+offset_bottom = 205.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/Settings/Panel" unique_id=865197923]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="UI/Settings/Panel/VBox" unique_id=353699129]
+layout_mode = 2
+text = "SETTINGS & CONTROLS"
+horizontal_alignment = 1
+
+[node name="Tabs" type="TabContainer" parent="UI/Settings/Panel/VBox" unique_id=1503127242]
+layout_mode = 2
+size_flags_vertical = 3
+current_tab = 0
+
+[node name="Audio & Video" type="VBoxContainer" parent="UI/Settings/Panel/VBox/Tabs" unique_id=354752298]
+layout_mode = 2
+theme_override_constants/separation = 12
+metadata/_tab_index = 0
+
+[node name="VolumeRow" type="HBoxContainer" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video" unique_id=1088355575]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video/VolumeRow" unique_id=1838515974]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+text = "Master Volume"
+
+[node name="VolumeSlider" type="HSlider" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video/VolumeRow" unique_id=717907261]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 1.0
+step = 0.05
+value = 0.85
+
+[node name="SfxCheck" type="CheckBox" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video" unique_id=1105830946]
+layout_mode = 2
+button_pressed = true
+text = "Enable Retro Sound Effects"
+
+[node name="ShakeCheck" type="CheckBox" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video" unique_id=1916032047]
+layout_mode = 2
+button_pressed = true
+text = "Enable Camera Screen Shake"
+
+[node name="ShakeRow" type="HBoxContainer" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video" unique_id=6058687]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video/ShakeRow" unique_id=1976303905]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+text = "Screen Shake Intensity"
+
+[node name="ShakeSlider" type="HSlider" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video/ShakeRow" unique_id=138692033]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.25
+max_value = 1.5
+step = 0.05
+value = 1.0
+
+[node name="FullscreenCheck" type="CheckBox" parent="UI/Settings/Panel/VBox/Tabs/Audio & Video" unique_id=315782214]
+layout_mode = 2
+text = "Fullscreen Window (F11)"
+
+[node name="Controls" type="HBoxContainer" parent="UI/Settings/Panel/VBox/Tabs" unique_id=924480610]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 20
+metadata/_tab_index = 1
+
+[node name="ControllerCol" type="VBoxContainer" parent="UI/Settings/Panel/VBox/Tabs/Controls" unique_id=1248554549]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Header" type="Label" parent="UI/Settings/Panel/VBox/Tabs/Controls/ControllerCol" unique_id=2034077532]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.180392, 0.768627, 0.713725, 1)
+text = "CONTROLLER"
+
+[node name="List" type="Label" parent="UI/Settings/Panel/VBox/Tabs/Controls/ControllerCol" unique_id=600068240]
+layout_mode = 2
+text = "L-Stick: Move / UI Nav
+R-Stick: Aim Bow
+Hold RT: Charge & Shoot (1.0s)
+LT: Slime Bash / Deflect
+RB / LB: Parry (Reflect Arrows)
+X: Use Held Powerup
+A: Dash / Confirm / Join
+B: Back   |   Start: Pause"
+
+[node name="KeyboardCol" type="VBoxContainer" parent="UI/Settings/Panel/VBox/Tabs/Controls" unique_id=832011462]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Header" type="Label" parent="UI/Settings/Panel/VBox/Tabs/Controls/KeyboardCol" unique_id=2061251240]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
+text = "KEYBOARD & MOUSE"
+
+[node name="List" type="Label" parent="UI/Settings/Panel/VBox/Tabs/Controls/KeyboardCol" unique_id=1132051041]
+layout_mode = 2
+text = "WASD / Arrows: Move / UI Nav
+Mouse: Aim Bow
+Hold LMB: Charge & Shoot (1.0s)
+RMB: Slime Bash / Deflect
+F / Q: Parry (Reflect Arrows)
+E / Shift: Use Held Powerup
+Space / Enter: Dash / Confirm / Join
+Esc: Pause   |   F11: Fullscreen"
+
+[node name="BackBtn" type="Button" parent="UI/Settings/Panel/VBox" unique_id=1570846480]
+custom_minimum_size = Vector2(180, 40)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="HUD" type="Control" parent="UI" unique_id=1511916752]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("3_theme")
+
+[node name="MapBadge" type="Label" parent="UI/HUD" unique_id=1090426139]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -120.0
+offset_top = 4.0
+offset_right = 120.0
+offset_bottom = 22.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 0.88)
+text = "Classic Arena • Round 1"
+horizontal_alignment = 1
+
+[node name="Corner0" type="Control" parent="UI/HUD" unique_id=1589384450]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 6.0
+offset_top = 4.0
+offset_right = 216.0
+offset_bottom = 32.0
+mouse_filter = 2
+
+[node name="Corner1" type="Control" parent="UI/HUD" unique_id=151035262]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
+offset_top = 4.0
+offset_right = -6.0
+offset_bottom = 32.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="Corner2" type="Control" parent="UI/HUD" unique_id=1421679521]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = -32.0
+offset_right = 216.0
+offset_bottom = -4.0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Corner3" type="Control" parent="UI/HUD" unique_id=2136233524]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -216.0
+offset_top = -32.0
+offset_right = -6.0
+offset_bottom = -4.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="RoundBanner" type="Control" parent="UI" unique_id=1493432824]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Dimmer" type="ColorRect" parent="UI/RoundBanner" unique_id=367549184]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07451, 0.066667, 0.14902, 0.68)
+
+[node name="Panel" type="PanelContainer" parent="UI/RoundBanner" unique_id=180880632]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -230.0
+offset_top = -98.0
+offset_right = 230.0
+offset_bottom = 98.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/RoundBanner/Panel" unique_id=708808253]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="WinnerTitle" type="Label" parent="UI/RoundBanner/Panel/VBox" unique_id=96189224]
+layout_mode = 2
+text = "PLAYER 1 WINS!"
+horizontal_alignment = 1
+
+[node name="WinnerSub" type="Label" parent="UI/RoundBanner/Panel/VBox" unique_id=1691802784]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
+text = "Press [A] or [Space] for Next Round"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="UI/RoundBanner/Panel/VBox" unique_id=461142201]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Rematch" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons" unique_id=1595515241]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "NEXT ROUND"
+
+[node name="ChangeMap" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons" unique_id=1228671228]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "LOBBY"
+
+[node name="HomeBtn" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons" unique_id=1070444332]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "HOME"
+
+[node name="PauseMenu" type="Control" parent="UI" unique_id=1974066874]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Dimmer" type="ColorRect" parent="UI/PauseMenu" unique_id=1970075295]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07451, 0.066667, 0.14902, 0.74)
+
+[node name="Panel" type="PanelContainer" parent="UI/PauseMenu" unique_id=933040727]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -175.0
+offset_top = -148.0
+offset_right = 175.0
+offset_bottom = 148.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/PauseMenu/Panel" unique_id=1850704028]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="UI/PauseMenu/Panel/VBox" unique_id=1295497511]
+layout_mode = 2
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="ResumeBtn" type="Button" parent="UI/PauseMenu/Panel/VBox" unique_id=1503565093]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "RESUME"
+
+[node name="RestartBtn" type="Button" parent="UI/PauseMenu/Panel/VBox" unique_id=938091629]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "RESTART ROUND"
+
+[node name="PauseSettingsBtn" type="Button" parent="UI/PauseMenu/Panel/VBox" unique_id=378109278]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "SETTINGS"
+
+[node name="HomeBtn" type="Button" parent="UI/PauseMenu/Panel/VBox" unique_id=218216199]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "HOME"
