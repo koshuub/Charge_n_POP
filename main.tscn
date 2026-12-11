@@ -1,0 +1,253 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" path="res://arena_camera.gd" id="2_camera"]
+[ext_resource type="Theme" path="res://ui/game_theme.tres" id="3_theme"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="MapContainer" type="Node2D" parent="."]
+
+[node name="Players" type="Node2D" parent="."]
+
+[node name="Arrows" type="Node2D" parent="."]
+
+[node name="Powerups" type="Node2D" parent="."]
+
+[node name="PowerupTimer" type="Timer" parent="."]
+wait_time = 6.5
+
+[node name="ArenaCamera" type="Camera2D" parent="."]
+position = Vector2(480, 270)
+script = ExtResource("2_camera")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Lobby" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Dimmer" type="ColorRect" parent="UI/Lobby"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.05, 0.09, 0.72)
+
+[node name="Panel" type="PanelContainer" parent="UI/Lobby"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = -205.0
+offset_right = 360.0
+offset_bottom = 205.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/Lobby/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="UI/Lobby/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.42, 1)
+theme_override_font_size = 24
+text = "UNHAPPY ARENA"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="UI/Lobby/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.94, 1)
+theme_override_font_size = 13
+text = "Local Arena Match  •  2-4 Players  •  Bouncing Arrows & Slime Bash"
+horizontal_alignment = 1
+
+[node name="MapRow" type="HBoxContainer" parent="UI/Lobby/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PrevMap" type="Button" parent="UI/Lobby/Panel/VBox/MapRow"]
+custom_minimum_size = Vector2(46, 44)
+layout_mode = 2
+text = "<"
+
+[node name="MapInfo" type="VBoxContainer" parent="UI/Lobby/Panel/VBox/MapRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MapName" type="Label" parent="UI/Lobby/Panel/VBox/MapRow/MapInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.88, 1, 1)
+theme_override_font_size = 17
+text = "Classic Arena"
+horizontal_alignment = 1
+
+[node name="MapDesc" type="Label" parent="UI/Lobby/Panel/VBox/MapRow/MapInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.81, 0.91, 1)
+theme_override_font_size = 12
+text = "Balanced cover & open center skirmishes"
+horizontal_alignment = 1
+
+[node name="NextMap" type="Button" parent="UI/Lobby/Panel/VBox/MapRow"]
+custom_minimum_size = Vector2(46, 44)
+layout_mode = 2
+text = ">"
+
+[node name="AutoRotate" type="CheckBox" parent="UI/Lobby/Panel/VBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+button_pressed = true
+text = "Auto-rotate arena between rounds"
+
+[node name="SlotsRow" type="HBoxContainer" parent="UI/Lobby/Panel/VBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LobbyHint" type="Label" parent="UI/Lobby/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.94, 1)
+theme_override_font_size = 12
+text = "Press [A] on a controller or [Space] for Keyboard to join/leave"
+horizontal_alignment = 1
+
+[node name="StartMatch" type="Button" parent="UI/Lobby/Panel/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "Start Arena Match"
+
+[node name="ControlsPrompt" type="Label" parent="UI/Lobby/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.73, 0.85, 1)
+theme_override_font_size = 11
+text = "[WASD/L-Stick] Move  |  [Hold LMB/RT] 1.0s Charge Bow  |  [RMB/LT] Bash  |  [Space/A] Dash  |  [F/B] Parry"
+horizontal_alignment = 1
+
+[node name="HUD" type="Control" parent="UI"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("3_theme")
+
+[node name="TopBar" type="VBoxContainer" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 8.0
+offset_right = -12.0
+offset_bottom = 86.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="MapBadge" type="Label" parent="UI/HUD/TopBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.91, 1, 0.92)
+theme_override_font_size = 12
+text = "Classic Arena • Round 1"
+horizontal_alignment = 1
+
+[node name="CardsRow" type="HBoxContainer" parent="UI/HUD/TopBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="BottomControls" type="Label" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -22.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.86, 0.9, 0.98, 0.72)
+theme_override_font_size = 11
+text = "[WASD / L-Stick] Move  •  [Hold LMB / RT] Charge Bow  •  [RMB / LT] Bash  •  [Space / A] Dash  •  [F / B] Parry"
+horizontal_alignment = 1
+
+[node name="RoundBanner" type="Control" parent="UI"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Dimmer" type="ColorRect" parent="UI/RoundBanner"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.08, 0.58)
+
+[node name="Panel" type="PanelContainer" parent="UI/RoundBanner"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -95.0
+offset_right = 220.0
+offset_bottom = 95.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/RoundBanner/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="WinnerTitle" type="Label" parent="UI/RoundBanner/Panel/VBox"]
+layout_mode = 2
+theme_override_font_size = 22
+text = "RED WINS!"
+horizontal_alignment = 1
+
+[node name="WinnerSub" type="Label" parent="UI/RoundBanner/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.95, 1)
+theme_override_font_size = 13
+text = "Ready for the next round?"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="UI/RoundBanner/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Rematch" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Next Round"
+
+[node name="ChangeMap" type="Button" parent="UI/RoundBanner/Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Change Map"
