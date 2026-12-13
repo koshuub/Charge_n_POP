@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/pink-blob.png" id="2_pink_blob"]
 [ext_resource type="Texture2D" path="res://assets/bow.png" id="3_bow"]
 [ext_resource type="Texture2D" path="res://assets/powerups.png" id="4_powerups"]
+[ext_resource type="FontFile" path="res://ui/pixel_font.fnt" id="5_font"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_blob_0"]
 atlas = ExtResource("2_pink_blob")
@@ -68,6 +69,7 @@ shape = SubResource("CircleShape2D_player")
 [node name="BowSprite" type="Sprite2D" parent="BowPivot"]
 position = Vector2(26, 0)
 texture = ExtResource("3_bow")
+flip_h = true
 
 [node name="Muzzle" type="Marker2D" parent="BowPivot"]
 position = Vector2(30, 0)
@@ -113,8 +115,23 @@ offset_bottom = -34.0
 theme_override_colors/font_color = Color(0.94, 0.89, 0.8, 0.88)
 theme_override_colors/font_outline_color = Color(0.11, 0.09, 0.08, 0.9)
 theme_override_constants/outline_size = 2
-theme_override_font_size = 9
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 9
 text = "Alex"
+horizontal_alignment = 1
+
+[node name="ParryTag" type="Label" parent="."]
+visible = false
+offset_left = -58.0
+offset_top = -63.0
+offset_right = 58.0
+offset_bottom = -50.0
+theme_override_colors/font_color = Color(0.45, 0.95, 0.82, 0.95)
+theme_override_colors/font_outline_color = Color(0.05, 0.07, 0.1, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 8
+text = "PARRY READY"
 horizontal_alignment = 1
 
 [node name="PowerupIcon" type="Sprite2D" parent="."]

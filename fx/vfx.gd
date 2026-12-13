@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Reusable lightweight particle bursts, dust puffs, afterimages, and floating combat text.
 
+const PIXEL_FONT := preload("res://ui/pixel_font.fnt")
+
 
 static func spawn_burst(
 	parent: Node,
@@ -75,6 +77,22 @@ static func spawn_afterimage(parent: Node, source_sprite: AnimatedSprite2D, pos:
 	tw.tween_callback(ghost.queue_free)
 
 
+static func _make_floating_label(text: String, color: Color, scale_mult: float) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.z_index = 45
+	label.custom_minimum_size = Vector2(96.0, 18.0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.scale = Vector2.ONE * (0.75 * scale_mult)
+	label.pivot_offset = Vector2(48.0, 9.0)
+	label.add_theme_font_override("font", PIXEL_FONT)
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.1, 1.0))
+	label.add_theme_constant_override("outline_size", 3)
+	return label
+
+
 static func spawn_floating_text(
 	parent: Node,
 	pos: Vector2,
@@ -84,21 +102,31 @@ static func spawn_floating_text(
 ) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
-	var label := Label.new()
-	label.text = text
-	label.z_index = 40
-	label.position = pos + Vector2(-24.0, -24.0)
-	label.custom_minimum_size = Vector2(48.0, 20.0)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.scale = Vector2.ONE * (0.7 * scale_mult)
-	label.pivot_offset = Vector2(24.0, 10.0)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.1, 1.0))
-	label.add_theme_constant_override("outline_size", 3)
+	var label := _make_floating_label(text, color, scale_mult)
+	label.position = pos + Vector2(-48.0, -24.0)
 	parent.add_child(label)
 
 	var tw := label.create_tween().set_parallel(true)
 	tw.tween_property(label, "position:y", label.position.y - 26.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(label, "scale", Vector2.ONE * (1.05 * scale_mult), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(label, "modulate:a", 0.0, 0.48).set_delay(0.14)
+	tw.chain().tween_callback(label.queue_free)
+
+
+static func spawn_floating_text_follow(
+	target: Node2D,
+	text: String,
+	color: Color = Color.WHITE,
+	scale_mult: float = 1.0
+) -> void:
+	if target == null or not target.is_inside_tree():
+		return
+	var label := _make_floating_label(text, color, scale_mult)
+	label.position = Vector2(-48.0, -54.0)
+	target.add_child(label)
+
+	var tw := label.create_tween().set_parallel(true)
+	tw.tween_property(label, "position:y", label.position.y - 20.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label, "scale", Vector2.ONE * (1.0 * scale_mult), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label, "modulate:a", 0.0, 0.55).set_delay(0.22)
 	tw.chain().tween_callback(label.queue_free)

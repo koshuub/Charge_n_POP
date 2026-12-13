@@ -97,7 +97,6 @@ func _on_body_entered(body: Node2D) -> void:
 		body.call("collect_powerup", powerup_type)
 	var info := GameConfig.get_powerup_info(powerup_type)
 	ArenaVFX.spawn_burst(get_parent(), global_position, _aura_color, 10, 130.0, 0.24, 2.8)
-	ArenaVFX.spawn_floating_text(get_parent(), global_position, info.name, _aura_color, 0.85)
 	GameConfig.play_sfx(&"shield", 1.1)
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		var main := get_node_or_null("/root/Main")

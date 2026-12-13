@@ -10,6 +10,17 @@ enum PowerupType {
 	TRIPLE_SHOT = 2,
 	BOUNCE_BOOST = 3,
 	SHOCKWAVE = 4,
+	GRAPPLE = 5,
+	SMOKE = 6,
+	PIERCE_SHOT = 7,
+	AEGIS_BARRIER = 8,
+	GRAVITY_PULL = 9,
+	MINE_TRAP = 10,
+	TIME_SLOW = 11,
+	HASTE_SURGE = 12,
+	DECOY = 13,
+	PHASE_STEP = 14,
+	CHAIN_PULSE = 15,
 }
 
 const LAYER_WALLS: int = 1 << 0     # Layer 1 (1)
@@ -24,8 +35,8 @@ const MASK_POWERUP: int = LAYER_PLAYERS             # 2
 const MIN_PLAYERS := 2
 const MAX_PLAYERS := 4
 const ROUNDS_TO_WIN := 3
-const PLAYER_MAX_HEALTH := 3
-const PLAYER_MAX_AMMO := 4
+const PLAYER_MAX_HEALTH := 5.0
+const PLAYER_MAX_AMMO := 3
 const AMMO_REGEN_TIME := 0.90
 const DEFAULT_PORT := 24567
 const MAX_LAN_PEERS := 4
@@ -95,7 +106,95 @@ const POWERUP_DATA: Dictionary = {
 		"color": Color("#5cd69a"),
 		"region": Rect2(64, 0, 16, 16),
 		"shape": "ring",
-		"desc": "Push & clear arrows",
+		"desc": "Push foes & parry arrows",
+	},
+	PowerupType.GRAPPLE: {
+		"name": "BLINK ZIP",
+		"short": "ZIP",
+		"color": Color("#7bd88f"),
+		"region": Rect2(80, 0, 16, 16),
+		"shape": "diamond",
+		"desc": "Blink toward aim",
+	},
+	PowerupType.SMOKE: {
+		"name": "SMOKE BOMB",
+		"short": "SMK",
+		"color": Color("#9b8cff"),
+		"region": Rect2(96, 0, 16, 16),
+		"shape": "circle",
+		"desc": "Blind & slow nearby foes",
+	},
+	PowerupType.PIERCE_SHOT: {
+		"name": "PIERCE SHOT",
+		"short": "PRC",
+		"color": Color("#ff9f43"),
+		"region": Rect2(112, 0, 16, 16),
+		"shape": "triangle",
+		"desc": "3 shots pierce enemies",
+	},
+	PowerupType.AEGIS_BARRIER: {
+		"name": "AEGIS BARRIER",
+		"short": "AEG",
+		"color": Color("#5ec4d4"),
+		"region": Rect2(128, 0, 16, 16),
+		"shape": "hex",
+		"desc": "Reflect arrows & block a hit",
+	},
+	PowerupType.GRAVITY_PULL: {
+		"name": "GRAVITY PULL",
+		"short": "GRV",
+		"color": Color("#b07ce8"),
+		"region": Rect2(144, 0, 16, 16),
+		"shape": "ring",
+		"desc": "Drag foes toward a point",
+	},
+	PowerupType.MINE_TRAP: {
+		"name": "MINE TRAP",
+		"short": "MIN",
+		"color": Color("#ff595e"),
+		"region": Rect2(160, 0, 16, 16),
+		"shape": "triangle",
+		"desc": "Drop a knockback mine",
+	},
+	PowerupType.TIME_SLOW: {
+		"name": "TIME SLOW",
+		"short": "TIM",
+		"color": Color("#70d6ff"),
+		"region": Rect2(176, 0, 16, 16),
+		"shape": "ring",
+		"desc": "Slow all nearby foes",
+	},
+	PowerupType.HASTE_SURGE: {
+		"name": "HASTE SURGE",
+		"short": "HST",
+		"color": Color("#ffd23f"),
+		"region": Rect2(192, 0, 16, 16),
+		"shape": "diamond",
+		"desc": "Speed & fire-rate surge",
+	},
+	PowerupType.DECOY: {
+		"name": "DECOY",
+		"short": "DEC",
+		"color": Color("#52d681"),
+		"region": Rect2(208, 0, 16, 16),
+		"shape": "circle",
+		"desc": "Spawn a distracting blob",
+	},
+	PowerupType.PHASE_STEP: {
+		"name": "PHASE STEP",
+		"short": "PHS",
+		"color": Color("#c77dff"),
+		"region": Rect2(224, 0, 16, 16),
+		"shape": "hex",
+		"desc": "Brief invulnerable step",
+	},
+	PowerupType.CHAIN_PULSE: {
+		"name": "CHAIN ZAP",
+		"short": "CHN",
+		"color": Color("#ffd23f"),
+		"region": Rect2(240, 0, 16, 16),
+		"shape": "ring",
+		"desc": "Zap & stun nearby foes",
 	},
 }
 
@@ -163,6 +262,246 @@ const MAPS: Array[Dictionary] = [
 		"path": "res://maps/map_glacier.tscn",
 		"accent": Color("#70d6ff"),
 	},
+	{
+		"id": "crimson_spiral",
+		"name": "Crimson Spiral",
+		"subtitle": "Crimson Forge • Twisting spiral cover",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "spiral",
+		"theme": "crimson",
+		"variant": 0,
+		"accent": Color("#ff6b6b"),
+	},
+	{
+		"id": "emerald_lattice",
+		"name": "Emerald Lattice",
+		"subtitle": "Jade Grid • Broken lattice sightlines",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "checker",
+		"theme": "emerald",
+		"variant": 1,
+		"accent": Color("#52d681"),
+	},
+	{
+		"id": "violet_hourglass",
+		"name": "Violet Hourglass",
+		"subtitle": "Amethyst Hall • Pinched center, wide flanks",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "hourglass",
+		"theme": "violet",
+		"variant": 0,
+		"accent": Color("#c77dff"),
+	},
+	{
+		"id": "frost_diamond",
+		"name": "Frost Diamond",
+		"subtitle": "Pale Ice • Diamond ring with four gates",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "diamond",
+		"theme": "frost",
+		"variant": 0,
+		"accent": Color("#8ee8ff"),
+	},
+	{
+		"id": "amber_twin_forts",
+		"name": "Amber Twin Forts",
+		"subtitle": "Sun Foundry • Two forts, one bridge",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "twin_fort",
+		"theme": "amber",
+		"variant": 0,
+		"accent": Color("#ffb703"),
+	},
+	{
+		"id": "neon_gates",
+		"name": "Neon Gates",
+		"subtitle": "Cyber Plum • Gated cross-lanes",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "gates",
+		"theme": "cyber",
+		"variant": 0,
+		"accent": Color("#2ec4b6"),
+	},
+	{
+		"id": "obsidian_ring",
+		"name": "Obsidian Ring",
+		"subtitle": "Black Glass • Open ring, fast rotations",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "ring",
+		"theme": "obsidian",
+		"variant": 0,
+		"accent": Color("#ff7b54"),
+	},
+	{
+		"id": "desert_checker",
+		"name": "Desert Checker",
+		"subtitle": "Dune Ruin • Checkered cover",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "checker",
+		"theme": "desert",
+		"variant": 0,
+		"accent": Color("#ffd23f"),
+	},
+	{
+		"id": "arctic_hourglass",
+		"name": "Arctic Hourglass",
+		"subtitle": "Whiteout • Narrow center, open corners",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "hourglass",
+		"theme": "arctic",
+		"variant": 1,
+		"accent": Color("#a9e8ff"),
+	},
+	{
+		"id": "sunset_spiral",
+		"name": "Sunset Spiral",
+		"subtitle": "Dusk Arena • Rotating spiral fights",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "spiral",
+		"theme": "sunset",
+		"variant": 1,
+		"accent": Color("#ff9f43"),
+	},
+	{
+		"id": "emerald_gates",
+		"name": "Emerald Gates",
+		"subtitle": "Moss Temple • Four fortified gates",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "gates",
+		"theme": "emerald",
+		"variant": 1,
+		"accent": Color("#6ee7a8"),
+	},
+	{
+		"id": "violet_diamond",
+		"name": "Violet Diamond",
+		"subtitle": "Amethyst Ring • Diamond rotations",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "diamond",
+		"theme": "violet",
+		"variant": 1,
+		"accent": Color("#d8a5ff"),
+	},
+	{
+		"id": "crimson_twin_forts",
+		"name": "Crimson Twin Forts",
+		"subtitle": "Red Foundry • Fortify, flank, collapse",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "twin_fort",
+		"theme": "crimson",
+		"variant": 1,
+		"accent": Color("#ff595e"),
+	},
+	{
+		"id": "frost_lattice",
+		"name": "Frost Lattice",
+		"subtitle": "Glacier Grid • Cold ricochet lanes",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "checker",
+		"theme": "frost",
+		"variant": 1,
+		"accent": Color("#70d6ff"),
+	},
+	{
+		"id": "amber_ring",
+		"name": "Amber Ring",
+		"subtitle": "Golden Bowl • Ring-out pressure",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "ring",
+		"theme": "amber",
+		"variant": 1,
+		"accent": Color("#f2b84b"),
+	},
+	{
+		"id": "cyber_bridges",
+		"name": "Cyber Bridges",
+		"subtitle": "Neon Grid • Two central choke bridges",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "bridges",
+		"theme": "cyber",
+		"variant": 1,
+		"accent": Color("#2ec4b6"),
+	},
+	{
+		"id": "obsidian_lanes",
+		"name": "Obsidian Lanes",
+		"subtitle": "Black Glass • Three staggered lanes",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "lanes",
+		"theme": "obsidian",
+		"variant": 1,
+		"accent": Color("#ff9f43"),
+	},
+	{
+		"id": "moss_crossfire",
+		"name": "Moss Crossfire",
+		"subtitle": "Temple Yard • Central fort crossfire",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "crossfire",
+		"theme": "moss",
+		"variant": 1,
+		"accent": Color("#52d681"),
+	},
+	{
+		"id": "desert_pillars",
+		"name": "Desert Pillars",
+		"subtitle": "Sun Ruin • Tight pillar gaps",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "pillars",
+		"theme": "desert",
+		"variant": 1,
+		"accent": Color("#ffd23f"),
+	},
+	{
+		"id": "arctic_classic",
+		"name": "Arctic Classic",
+		"subtitle": "Whiteout • Balanced frozen cover",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "classic",
+		"theme": "arctic",
+		"variant": 1,
+		"accent": Color("#a9e8ff"),
+	},
+	{
+		"id": "sunset_gates",
+		"name": "Sunset Gates",
+		"subtitle": "Dusk Arena • Gate-control brawls",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "gates",
+		"theme": "sunset",
+		"variant": 0,
+		"accent": Color("#ff9f43"),
+	},
+	{
+		"id": "emerald_sanctuary",
+		"name": "Emerald Sanctuary",
+		"subtitle": "Forest Shrine • Four-corner cover",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "sanctuary",
+		"theme": "emerald",
+		"variant": 0,
+		"accent": Color("#52d681"),
+	},
+	{
+		"id": "crimson_bunker",
+		"name": "Crimson Bunker",
+		"subtitle": "Iron Bastion • Dual side bunkers",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "bunker",
+		"theme": "crimson",
+		"variant": 0,
+		"accent": Color("#ff6b6b"),
+	},
+	{
+		"id": "frost_alley",
+		"name": "Frost Alley",
+		"subtitle": "Ice Lanes • Staggered ricochet alleys",
+		"path": "res://maps/map_runtime.tscn",
+		"layout": "alley",
+		"theme": "frost",
+		"variant": 0,
+		"accent": Color("#70d6ff"),
+	},
 ]
 
 # Editable player slot names (defaulted to Player 1..4)
@@ -173,7 +512,7 @@ var master_volume := 0.85
 var sfx_enabled := true
 var screen_shake_enabled := true
 var screen_shake_scale := 1.0
-var fullscreen_enabled := false
+var fullscreen_enabled := true
 var gameplay_input_enabled := false
 
 var _sfx_cache: Dictionary = {}
@@ -313,6 +652,17 @@ func _build_sfx_cache() -> void:
 	_sfx_cache[&"pop"] = _make_tone(420.0, 120.0, 0.14, 0.65, true)
 	_sfx_cache[&"empty"] = _make_tone(180.0, 140.0, 0.05, 0.25, false)
 	_sfx_cache[&"win"] = _make_tone(523.25, 783.99, 0.28, 0.45, false)
+	_sfx_cache[&"blink"] = _make_tone(1080.0, 420.0, 0.13, 0.42, false)
+	_sfx_cache[&"smoke"] = _make_tone(260.0, 120.0, 0.24, 0.35, true)
+	_sfx_cache[&"pierce"] = _make_tone(700.0, 1200.0, 0.12, 0.45, true)
+	_sfx_cache[&"aegis"] = _make_tone(640.0, 1320.0, 0.2, 0.45, false)
+	_sfx_cache[&"gravity"] = _make_tone(420.0, 110.0, 0.3, 0.4, true)
+	_sfx_cache[&"mine"] = _make_tone(300.0, 80.0, 0.2, 0.6, true)
+	_sfx_cache[&"slow"] = _make_tone(600.0, 260.0, 0.26, 0.4, false)
+	_sfx_cache[&"haste"] = _make_tone(520.0, 1180.0, 0.2, 0.4, false)
+	_sfx_cache[&"decoy"] = _make_tone(460.0, 300.0, 0.18, 0.38, false)
+	_sfx_cache[&"phase"] = _make_tone(900.0, 1500.0, 0.16, 0.36, false)
+	_sfx_cache[&"chain"] = _make_tone(1180.0, 320.0, 0.22, 0.55, true)
 
 
 func _make_tone(freq_start: float, freq_end: float, duration: float, amp: float, noisy: bool) -> AudioStreamWAV:

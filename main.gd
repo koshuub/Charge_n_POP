@@ -28,16 +28,11 @@ const BowTex := preload("res://assets/bow.png")
 
 # Home Screen
 @onready var quick_help_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/QuickHelpBtn", "Main")
-@onready var map_swatch: ColorRect = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/MapRow/MapPill/HBox/MapSwatch", "Main")
-@onready var map_name_label: Label = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/MapRow/MapPill/HBox/MapInfo/MapName", "Main")
-@onready var map_desc_label: Label = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/MapRow/MapPill/HBox/MapInfo/MapDesc", "Main")
-@onready var prev_map_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/MapRow/PrevMap", "Main")
-@onready var next_map_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/MapRow/NextMap", "Main")
-@onready var auto_rotate_check: CheckBox = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/AutoRotate", "Main")
 @onready var play_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/PlayBtn", "Main")
 @onready var home_names_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/NamesBtn", "Main")
 @onready var home_settings_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/SettingsBtn", "Main")
 @onready var home_controls_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/ControlsBtn", "Main")
+@onready var leave_btn: Button = GameConfig.get_node_safe(self, "UI/HomeScreen/CenterBox/LeaveBtn", "Main")
 
 # Play Mode (Host / Join)
 @onready var host_btn: Button = GameConfig.get_node_safe(self, "UI/PlayModeScreen/Panel/VBox/HostBtn", "Main")
@@ -115,6 +110,17 @@ var _settings_return_target := "home"
 var _next_arrow_id := 0
 var _next_powerup_id := 0
 
+# Map rotation: a shuffled bag prevents immediate repeats while still cycling
+# through the full pool every match.
+var _map_bag: Array[int] = []
+var _name_callout_active := false
+var _name_callout_token := 0
+var _hud_poll_timer := 0.0
+var _start_callout: Label = null
+var _combat_callout: Label = null
+var _combat_callout_timer := 0.0
+var _combat_callout_tween: Tween = null
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -138,10 +144,28 @@ func _ready() -> void:
 	_build_lobby_slot_cards()
 	_build_name_editor_rows()
 	_build_compact_hud_cards()
+	_ensure_hud_callouts()
 	_wire_buttons()
 	_wire_settings()
+	_shuffle_map_bag()
 	_load_map(_selected_map_index)
 	_show_home()
+
+
+func _process(delta: float) -> void:
+	if _combat_callout_timer > 0.0:
+		_combat_callout_timer = maxf(_combat_callout_timer - delta, 0.0)
+		if _combat_callout_timer <= 0.0 and _combat_callout:
+			if _combat_callout_tween and _combat_callout_tween.is_valid():
+				_combat_callout_tween.kill()
+			_combat_callout_tween = _combat_callout.create_tween()
+			_combat_callout_tween.tween_property(_combat_callout, "modulate:a", 0.0, 0.18)
+
+	if hud_root and hud_root.visible and _match_active:
+		_hud_poll_timer += delta
+		if _hud_poll_timer >= 0.1:
+			_hud_poll_timer = 0.0
+			_refresh_hud_all()
 
 
 func _setup_lobby_defaults() -> void:
@@ -165,7 +189,7 @@ func _setup_lobby_defaults() -> void:
 
 func _wire_buttons() -> void:
 	for btn in [
-		quick_help_btn, prev_map_btn, next_map_btn, play_btn, home_names_btn, home_settings_btn, home_controls_btn,
+		quick_help_btn, play_btn, home_names_btn, home_settings_btn, home_controls_btn, leave_btn,
 		host_btn, join_btn, play_back_btn, start_match_btn, lobby_names_btn,
 		lobby_back_btn, randomize_names_btn, names_done_btn, settings_back_btn,
 		rematch_btn, change_map_btn, round_home_btn, resume_btn, restart_round_btn, pause_settings_btn, pause_home_btn
@@ -174,10 +198,6 @@ func _wire_buttons() -> void:
 
 	if quick_help_btn:
 		quick_help_btn.pressed.connect(func() -> void: _open_settings("home", 1))
-	if prev_map_btn:
-		prev_map_btn.pressed.connect(func() -> void: _cycle_map(-1))
-	if next_map_btn:
-		next_map_btn.pressed.connect(func() -> void: _cycle_map(1))
 	if play_btn:
 		play_btn.pressed.connect(_show_play_mode)
 	if home_names_btn:
@@ -186,6 +206,8 @@ func _wire_buttons() -> void:
 		home_settings_btn.pressed.connect(func() -> void: _open_settings("home", 0))
 	if home_controls_btn:
 		home_controls_btn.pressed.connect(func() -> void: _open_settings("home", 1))
+	if leave_btn:
+		leave_btn.pressed.connect(_on_leave_pressed)
 	if host_btn:
 		host_btn.pressed.connect(_on_host_pressed)
 	if join_btn:
@@ -283,6 +305,117 @@ func _pop_control(ctrl: Control) -> void:
 	ctrl.scale = Vector2(1.12, 0.9)
 	var tw := ctrl.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.2)
+
+
+func _ensure_hud_callouts() -> void:
+	if hud_root == null:
+		return
+	if _start_callout == null:
+		_start_callout = Label.new()
+		_start_callout.name = "StartCallout"
+		_start_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_start_callout.anchor_left = 0.5
+		_start_callout.anchor_right = 0.5
+		_start_callout.offset_left = -280.0
+		_start_callout.offset_right = 280.0
+		_start_callout.offset_top = 50.0
+		_start_callout.offset_bottom = 90.0
+		_start_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_start_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_start_callout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_start_callout.add_theme_font_size_override("font_size", 18)
+		_start_callout.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45, 1.0))
+		_start_callout.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.12, 0.95))
+		_start_callout.add_theme_constant_override("outline_size", 5)
+		_start_callout.visible = false
+		hud_root.add_child(_start_callout)
+
+	if _combat_callout == null:
+		_combat_callout = Label.new()
+		_combat_callout.name = "CombatCallout"
+		_combat_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_combat_callout.anchor_left = 0.5
+		_combat_callout.anchor_top = 0.5
+		_combat_callout.anchor_right = 0.5
+		_combat_callout.anchor_bottom = 0.5
+		_combat_callout.offset_left = -320.0
+		_combat_callout.offset_top = -105.0
+		_combat_callout.offset_right = 320.0
+		_combat_callout.offset_bottom = -62.0
+		_combat_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_combat_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_combat_callout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_combat_callout.add_theme_font_size_override("font_size", 22)
+		_combat_callout.add_theme_color_override("font_color", Color(0.55, 1.0, 0.80, 1.0))
+		_combat_callout.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.08, 0.98))
+		_combat_callout.add_theme_constant_override("outline_size", 6)
+		_combat_callout.visible = false
+		hud_root.add_child(_combat_callout)
+
+
+func _show_start_callout() -> void:
+	_ensure_hud_callouts()
+	if _start_callout == null:
+		return
+	var parts: Array[String] = []
+	for slot in range(GameConfig.MAX_PLAYERS):
+		if _active_players_by_slot.has(slot):
+			parts.append("P%d  %s" % [slot + 1, GameConfig.get_slot_name(slot)])
+	_start_callout.text = "MATCH START!\n" + "   •   ".join(parts)
+	_start_callout.modulate.a = 0.0
+	_start_callout.visible = true
+	var tw := _start_callout.create_tween()
+	tw.tween_property(_start_callout, "modulate:a", 1.0, 0.16)
+	tw.tween_interval(1.05)
+	tw.tween_property(_start_callout, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(func() -> void:
+		if _start_callout:
+			_start_callout.visible = false
+	)
+
+
+func notify_combat_feedback(_text: String, _tint: Color = Color("#8cf5c2")) -> void:
+	if _combat_callout:
+		_combat_callout.visible = false
+
+
+func _begin_name_callout() -> void:
+	_name_callout_token += 1
+	var token := _name_callout_token
+	_name_callout_active = true
+	_show_start_callout()
+	for p in _active_players_by_slot.values():
+		if is_instance_valid(p) and p.has_method("set_name_tag_visible"):
+			p.call("set_name_tag_visible", true)
+	_refresh_hud_all()
+	_end_name_callout_later(token)
+
+
+func _end_name_callout_later(token: int) -> void:
+	await get_tree().create_timer(1.55, true, false, true).timeout
+	if token != _name_callout_token or not _match_active:
+		return
+	_name_callout_active = false
+	for p in _active_players_by_slot.values():
+		if is_instance_valid(p) and p.has_method("set_name_tag_visible"):
+			p.call("set_name_tag_visible", false)
+	_refresh_hud_all()
+
+
+func _finish_name_callout_immediately() -> void:
+	_name_callout_token += 1
+	_name_callout_active = false
+	for p in _active_players_by_slot.values():
+		if is_instance_valid(p) and p.has_method("set_name_tag_visible"):
+			p.call("set_name_tag_visible", false)
+	if _start_callout:
+		_start_callout.visible = false
+
+
+func _hud_display_name(slot: int) -> String:
+	if _name_callout_active:
+		return GameConfig.get_slot_name(slot)
+	return "P%d" % (slot + 1)
 
 
 func _build_lobby_slot_cards() -> void:
@@ -523,6 +656,12 @@ func _build_compact_hud_cards() -> void:
 		ammo_lbl.add_theme_font_size_override("font_size", 10)
 		row.add_child(ammo_lbl)
 
+		var parry_lbl := Label.new()
+		parry_lbl.add_theme_color_override("font_color", Color("#8cf5c2"))
+		parry_lbl.add_theme_font_size_override("font_size", 8)
+		parry_lbl.text = "P:RDY"
+		row.add_child(parry_lbl)
+
 		var item_icon := TextureRect.new()
 		item_icon.custom_minimum_size = Vector2(16, 16)
 		item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -546,6 +685,7 @@ func _build_compact_hud_cards() -> void:
 			"tag_lbl": tag_lbl,
 			"hp_lbl": hp_lbl,
 			"ammo_lbl": ammo_lbl,
+			"parry_lbl": parry_lbl,
 			"item_icon": item_icon,
 			"item_atlas": atlas,
 			"wins_lbl": wins_lbl,
@@ -577,14 +717,26 @@ func _show_home() -> void:
 	_match_active = false
 	_round_over = false
 	_can_advance_round = false
+	_finish_name_callout_immediately()
+	if _combat_callout:
+		_combat_callout.visible = false
 	if powerup_timer:
 		powerup_timer.stop()
 	_clear_arena_entities()
 	_hide_all_menus()
 	if home_screen:
 		home_screen.visible = true
-	_refresh_map_ui()
 	_grab_default_focus(play_btn)
+
+
+func _on_leave_pressed() -> void:
+	GameConfig.gameplay_input_enabled = false
+	GameConfig.reset_time_scale()
+	get_tree().paused = false
+	_stop_network()
+	_finish_name_callout_immediately()
+	print("Leaving UnHappy — quitting application.")
+	get_tree().quit()
 
 
 func _show_play_mode() -> void:
@@ -1078,39 +1230,60 @@ func _active_participant_count() -> int:
 	return count
 
 
-func _cycle_map(step: int) -> void:
-	_selected_map_index = posmod(_selected_map_index + step, GameConfig.MAPS.size())
-	_load_map(_selected_map_index)
-	_refresh_map_ui()
-	GameConfig.play_sfx(&"bounce", 1.1)
+func _shuffle_map_bag() -> void:
+	_map_bag.clear()
+	for i in range(GameConfig.MAPS.size()):
+		if i != _selected_map_index:
+			_map_bag.append(i)
+	for i in range(_map_bag.size() - 1, 0, -1):
+		var j := randi() % (i + 1)
+		var tmp := _map_bag[i]
+		_map_bag[i] = _map_bag[j]
+		_map_bag[j] = tmp
 
 
-func _refresh_map_ui() -> void:
-	var info: Dictionary = GameConfig.MAPS[_selected_map_index]
-	if map_swatch and info.has("accent"):
-		map_swatch.color = info.accent
-	if map_name_label:
-		map_name_label.text = "%s (%d/%d)" % [info.name, _selected_map_index + 1, GameConfig.MAPS.size()]
-	if map_desc_label:
-		map_desc_label.text = info.subtitle
+func _pick_next_map_index() -> int:
+	if GameConfig.MAPS.is_empty():
+		return 0
+	if _map_bag.is_empty():
+		_shuffle_map_bag()
+	if _map_bag.is_empty():
+		return _selected_map_index
+	var chosen: int = _map_bag.pop_back()
+	if chosen == _selected_map_index and GameConfig.MAPS.size() > 1:
+		if _map_bag.is_empty():
+			_shuffle_map_bag()
+		if not _map_bag.is_empty():
+			var replacement: int = _map_bag.pop_back()
+			_map_bag.push_back(chosen)
+			chosen = replacement
+	return chosen
 
 
 func _load_map(index: int) -> void:
 	if _current_map and is_instance_valid(_current_map):
 		if map_container and _current_map.get_parent() == map_container:
 			map_container.remove_child(_current_map)
-		_current_map.queue_free()
+		_current_map.free()
 		_current_map = null
 
-	var info: Dictionary = GameConfig.MAPS[index % GameConfig.MAPS.size()]
+	var map_size := GameConfig.MAPS.size()
+	if map_size <= 0:
+		return
+	var info: Dictionary = GameConfig.MAPS[posmod(index, map_size)]
 	var packed := load(info.path) as PackedScene
 	if packed == null:
 		push_warning("Failed to load map scene at '%s'" % info.path)
 		return
 	_current_map = packed.instantiate() as Node2D
-	if map_container and _current_map:
+	if _current_map == null:
+		return
+	if _current_map.has_method("configure") and info.has("layout"):
+		_current_map.call("configure", info)
+	if map_container:
 		map_container.add_child(_current_map)
-	_refresh_map_ui()
+	else:
+		add_child(_current_map)
 
 
 func _start_new_match() -> void:
@@ -1118,6 +1291,7 @@ func _start_new_match() -> void:
 		return
 	_slot_wins = [0, 0, 0, 0]
 	_round_number = 1
+	_selected_map_index = _pick_next_map_index()
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		_rpc_start_round.rpc(_selected_map_index, _round_number, _slot_devices, _slot_peers, GameConfig.slot_names, _slot_wins)
 	call_deferred("_start_round")
@@ -1180,12 +1354,14 @@ func _start_round() -> void:
 		player.ammo_changed.connect(_on_player_ammo_changed)
 		player.shield_changed.connect(_on_player_shield_changed)
 		player.powerup_changed.connect(_on_player_powerup_changed)
+		player.parry_state_changed.connect(_on_player_parry_state_changed)
 		player.eliminated.connect(_on_player_eliminated)
 		player.lock_dash(0.32)
 		_active_players_by_slot[slot] = player
 
 	GameConfig.gameplay_input_enabled = true
 	_refresh_hud_all()
+	_begin_name_callout()
 	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
 		_spawn_random_powerup()
 		if powerup_timer:
@@ -1210,14 +1386,25 @@ func _refresh_hud_all(pop_slot: int = -1) -> void:
 		var tag_lbl: Label = d.tag_lbl
 		var hp_lbl: Label = d.hp_lbl
 		var ammo_lbl: Label = d.ammo_lbl
+		var parry_lbl: Label = d.parry_lbl
 		var item_icon: TextureRect = d.item_icon
 		var item_atlas: AtlasTexture = d.item_atlas
 		var wins_lbl: Label = d.wins_lbl
 
-		tag_lbl.text = GameConfig.get_slot_name(slot)
+		tag_lbl.text = _hud_display_name(slot)
 		hp_lbl.text = _format_hearts(int(p.get("health")), int(p.get("max_health")))
 		ammo_lbl.text = _format_ammo(int(p.get("ammo")), int(p.get("max_ammo")))
 		wins_lbl.text = _format_stars(_slot_wins[slot], GameConfig.ROUNDS_TO_WIN)
+		var parry_cd := float(p.get("_parry_cooldown"))
+		if bool(p.get("parrying")):
+			parry_lbl.text = "P:ACT"
+			parry_lbl.add_theme_color_override("font_color", Color("#5ce1e6"))
+		elif parry_cd > 0.01:
+			parry_lbl.text = "P:%.1f" % parry_cd
+			parry_lbl.add_theme_color_override("font_color", Color("#ff8a7a"))
+		else:
+			parry_lbl.text = "P:RDY"
+			parry_lbl.add_theme_color_override("font_color", Color("#8cf5c2"))
 
 		var ptype := int(p.get("held_powerup"))
 		if bool(p.get("has_shield")):
@@ -1270,6 +1457,10 @@ func _on_player_powerup_changed(player: Node2D, _ptype: int) -> void:
 	_refresh_hud_all(int(player.get("player_slot")))
 
 
+func _on_player_parry_state_changed(player: Node2D, _state: String, _cooldown: float) -> void:
+	_refresh_hud_all(int(player.get("player_slot")))
+
+
 func _on_player_eliminated(_player: Node2D) -> void:
 	_refresh_hud_all()
 	if _round_over or not _match_active:
@@ -1299,6 +1490,7 @@ func _finish_round(winner_slot: int) -> void:
 		return
 	_round_over = true
 	_can_advance_round = false
+	_finish_name_callout_immediately()
 	GameConfig.gameplay_input_enabled = false
 	get_tree().paused = false
 	if pause_menu:
@@ -1375,8 +1567,7 @@ func _on_rematch_pressed() -> void:
 	else:
 		_round_number += 1
 
-	if auto_rotate_check and auto_rotate_check.button_pressed:
-		_selected_map_index = (_selected_map_index + 1) % GameConfig.MAPS.size()
+	_selected_map_index = _pick_next_map_index()
 
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		_rpc_start_round.rpc(_selected_map_index, _round_number, _slot_devices, _slot_peers, GameConfig.slot_names, _slot_wins)
@@ -1390,18 +1581,19 @@ func request_shot(
 	color: Color,
 	charge_ratio: float = 0.0,
 	extra_bounces: int = 0,
-	speed_mult: float = 1.0
+	speed_mult: float = 1.0,
+	pierce_count: int = 0
 ) -> void:
 	if _round_over or not _match_active or direction.is_zero_approx() or shooter == null:
 		return
 	var slot := int(shooter.get("player_slot"))
 	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
 		var arrow_name := _next_arrow_name()
-		_spawn_arrow_local(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult)
+		_spawn_arrow_local(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult, pierce_count)
 		if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-			_rpc_spawn_arrow.rpc(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult)
+			_rpc_spawn_arrow.rpc(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult, pierce_count)
 	else:
-		_rpc_request_shot.rpc_id(1, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult)
+		_rpc_request_shot.rpc_id(1, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult, pierce_count)
 
 
 func _next_arrow_name() -> String:
@@ -1417,24 +1609,37 @@ func _rpc_request_shot(
 	color: Color,
 	charge_ratio: float,
 	extra_bounces: int,
-	speed_mult: float
+	speed_mult: float,
+	pierce_count: int
 ) -> void:
 	if not multiplayer.is_server() or _round_over or not _match_active:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if slot < 0 or slot >= GameConfig.MAX_PLAYERS or _slot_peers[slot] != sender:
 		return
+	var shot_pierce := pierce_count
+	var shot_speed := speed_mult
 	var shooter: Node2D = _active_players_by_slot.get(slot, null)
 	if is_instance_valid(shooter):
 		var cur_ammo := int(shooter.get("ammo"))
 		if cur_ammo <= 0:
 			return
 		shooter.set("ammo", maxi(0, cur_ammo - 1))
+		# Ability state is owned by the server. Ignore client-supplied pierce,
+		# then apply the server's authoritative pierce/haste values to the arrow.
+		shot_pierce = 0
+		var server_pierce := int(shooter.get("_pierce_shots"))
+		if server_pierce > 0:
+			shot_pierce = 1
+			shooter.set("_pierce_shots", server_pierce - 1)
+		if float(shooter.get("_haste_time")) > 0.0:
+			shot_speed = maxf(shot_speed, 1.12)
+		shooter.call("_broadcast_ability_state")
 		shooter.call("_broadcast_vitals")
 
 	var arrow_name := _next_arrow_name()
-	_spawn_arrow_local(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult)
-	_rpc_spawn_arrow.rpc(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult)
+	_spawn_arrow_local(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, shot_speed, shot_pierce)
+	_rpc_spawn_arrow.rpc(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, shot_speed, shot_pierce)
 
 
 @rpc("authority", "reliable")
@@ -1446,11 +1651,12 @@ func _rpc_spawn_arrow(
 	color: Color,
 	charge_ratio: float,
 	extra_bounces: int,
-	speed_mult: float
+	speed_mult: float,
+	pierce_count: int
 ) -> void:
 	if multiplayer.is_server():
 		return
-	_spawn_arrow_local(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult)
+	_spawn_arrow_local(arrow_name, slot, start, direction, color, charge_ratio, extra_bounces, speed_mult, pierce_count)
 
 
 func _spawn_arrow_local(
@@ -1461,7 +1667,8 @@ func _spawn_arrow_local(
 	color: Color,
 	charge_ratio: float,
 	extra_bounces: int,
-	speed_mult: float
+	speed_mult: float,
+	pierce_count: int
 ) -> void:
 	if arrows_root == null:
 		return
@@ -1470,7 +1677,7 @@ func _spawn_arrow_local(
 	arrow.name = arrow_name
 	arrow.position = start
 	arrows_root.add_child(arrow)
-	arrow.setup(start, direction, shooter, color, charge_ratio, extra_bounces, speed_mult)
+	arrow.setup(start, direction, shooter, color, charge_ratio, extra_bounces, speed_mult, pierce_count)
 
 
 func notify_arrow_destroyed(arrow_name: String, impact_pos: Vector2, color: Color) -> void:
@@ -1517,6 +1724,17 @@ func _spawn_random_powerup() -> void:
 		GameConfig.PowerupType.TRIPLE_SHOT,
 		GameConfig.PowerupType.BOUNCE_BOOST,
 		GameConfig.PowerupType.SHOCKWAVE,
+		GameConfig.PowerupType.GRAPPLE,
+		GameConfig.PowerupType.SMOKE,
+		GameConfig.PowerupType.PIERCE_SHOT,
+		GameConfig.PowerupType.AEGIS_BARRIER,
+		GameConfig.PowerupType.GRAVITY_PULL,
+		GameConfig.PowerupType.MINE_TRAP,
+		GameConfig.PowerupType.TIME_SLOW,
+		GameConfig.PowerupType.HASTE_SURGE,
+		GameConfig.PowerupType.DECOY,
+		GameConfig.PowerupType.PHASE_STEP,
+		GameConfig.PowerupType.CHAIN_PULSE,
 	]
 	var chosen_type: int = ptypes[randi() % ptypes.size()]
 	_next_powerup_id += 1
@@ -1566,6 +1784,8 @@ func shake_camera(intensity: float, duration: float = 0.12) -> void:
 
 func _clear_projectiles_and_buffers() -> void:
 	get_tree().call_group("arrows", "queue_free")
+	get_tree().call_group("mine_traps", "queue_free")
+	get_tree().call_group("decoys", "queue_free")
 	for container in [arrows_root, powerups_root]:
 		if container == null:
 			continue
@@ -1579,6 +1799,8 @@ func _clear_projectiles_and_buffers() -> void:
 
 func _clear_arena_entities() -> void:
 	get_tree().call_group("arrows", "queue_free")
+	get_tree().call_group("mine_traps", "queue_free")
+	get_tree().call_group("decoys", "queue_free")
 	for container in [players_root, arrows_root, powerups_root]:
 		if container == null:
 			continue

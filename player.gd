@@ -1,10 +1,14 @@
 extends CharacterBody2D
 
-signal health_changed(player: Node2D, current_hp: int, max_hp: int)
+const DecoyScript := preload("res://decoy.gd")
+const MineTrapScript := preload("res://mine_trap.gd")
+
+signal health_changed(player: Node2D, current_hp: float, max_hp: float)
 signal ammo_changed(player: Node2D, current_ammo: int, max_ammo: int)
 signal shield_changed(player: Node2D, active: bool)
 signal powerup_changed(player: Node2D, ptype: int)
 signal eliminated(player: Node2D)
+signal parry_state_changed(player: Node2D, state: String, cooldown: float)
 
 @export_group("Movement")
 @export var max_speed := 285.0
@@ -17,7 +21,10 @@ signal eliminated(player: Node2D)
 @export var dash_speed := 620.0
 @export var dash_duration := 0.14
 @export var dash_cooldown := 1.05
-@export var dash_ammo_cost := 0
+@export var dash_charges := 2
+@export var dash_recharge_time := 1.35
+@export var dash_recovery := 0.14
+@export var dash_buffer_time := 0.18
 @export var round_start_dash_lock := 0.30
 
 @export_group("Bow & Tank Ammo")
@@ -28,14 +35,9 @@ signal eliminated(player: Node2D)
 @export var max_ammo := GameConfig.PLAYER_MAX_AMMO
 @export var ammo_regen_time := GameConfig.AMMO_REGEN_TIME
 
-@export_group("Parry & Bash")
+@export_group("Parry")
 @export var parry_duration := 0.26
-@export var parry_cooldown := 0.55
-@export var bash_cooldown := 0.85
-@export var bash_range := 54.0
-@export var bash_damage := 1
-@export var bash_knockback := 400.0
-@export var bash_lunge_speed := 340.0
+@export var parry_cooldown := 2.0
 
 @export_group("Powerups")
 @export var speed_boost_duration := 4.0
@@ -45,6 +47,13 @@ signal eliminated(player: Node2D)
 @export var pulse_radius := 145.0
 @export var pulse_knockback := 560.0
 @export var triple_spread_deg := 13.0
+@export var blink_distance := 170.0
+@export var gravity_radius := 170.0
+@export var chain_radius := 165.0
+@export var phase_duration := 0.55
+@export var aegis_duration := 4.0
+@export var haste_duration := 5.0
+@export var smoke_radius := 150.0
 
 @export_group("Bot AI")
 @export var bot_fire_cooldown := 0.55
@@ -52,7 +61,7 @@ signal eliminated(player: Node2D)
 @export var bot_stuck_check_interval := 0.35
 
 @export_group("Health & Hit Impact")
-@export var max_health := GameConfig.PLAYER_MAX_HEALTH
+@export var max_health: float = GameConfig.PLAYER_MAX_HEALTH
 @export var knockback_friction := 1750.0
 @export var hit_grace_time := 0.18
 @export var hitstop_duration := 0.048
@@ -67,6 +76,7 @@ signal eliminated(player: Node2D)
 @onready var fill_bar: ColorRect = GameConfig.get_node_safe(self, "HealthBar/FillBar", "Player")
 @onready var trail_bar: ColorRect = GameConfig.get_node_safe(self, "HealthBar/TrailBar", "Player")
 @onready var name_tag: Label = GameConfig.get_node_safe(self, "NameTag", "Player")
+@onready var parry_tag: Label = GameConfig.get_node_safe(self, "ParryTag", "Player")
 @onready var powerup_icon: Sprite2D = GameConfig.get_node_safe(self, "PowerupIcon", "Player")
 
 var player_slot := 0
@@ -74,7 +84,7 @@ var device_id := GameConfig.DEVICE_KEYBOARD
 var owner_peer_id := 1
 var player_color: Color = Color("#e05a50")
 var player_label := "Alex"
-var health := GameConfig.PLAYER_MAX_HEALTH
+var health: float = GameConfig.PLAYER_MAX_HEALTH
 var ammo := GameConfig.PLAYER_MAX_AMMO
 var is_alive := true
 var is_dead := false
@@ -95,15 +105,19 @@ var _dash_cooldown := 0.0
 var _dash_lock_timer := 0.0
 var _dash_direction := Vector2.RIGHT
 var _dash_was_down := false
+var _dash_charges_left := 2
+var _dash_recharge_timer := 0.0
+var _dash_recovery_timer := 0.0
+var _dash_buffer_timer := 0.0
 var _afterimage_timer := 0.0
 var _dust_timer := 0.0
 var _parry_time := 0.0
 var _parry_cooldown := 0.0
 var _parry_was_down := false
-var _bash_cooldown := 0.0
-var _bash_was_down := false
-var _bash_visual_time := 0.0
-var _bash_dir := Vector2.RIGHT
+var _parry_cue := 0.0
+var _parry_succeeded := false
+var _parry_ready_spark_time := 0.0
+var _stun_time := 0.0
 var _powerup_was_down := false
 var _boost_time := 0.0
 var _bounce_boost_time := 0.0
@@ -114,6 +128,19 @@ var _hit_grace_timer := 0.0
 var _knockback_velocity := Vector2.ZERO
 var _full_bar_width := 38.0
 var _net_sync_timer := 0.0
+
+# Extended ability state
+var _aegis_time := 0.0
+var _aegis_shield := false
+var _plain_shield := false
+var _phase_time := 0.0
+var _haste_time := 0.0
+var _pierce_shots := 0
+var _slow_time := 0.0
+var _slow_mult := 1.0
+var _chain_time := 0.0
+var _chain_targets: Array[Vector2] = []
+var _name_tag_visible := true
 
 var _run_bob_time := 0.0
 var _idle_breath_time := 0.0
@@ -163,6 +190,7 @@ func setup(slot: int, assigned_device: int, color: Color, label: String, spawn_p
 		_apply_visual_identity()
 		_update_health_bar(true)
 		_update_powerup_icon()
+		_update_parry_tag()
 
 
 func reset_combat_state() -> void:
@@ -175,22 +203,40 @@ func reset_combat_state() -> void:
 	_dash_time = 0.0
 	_dash_lock_timer = round_start_dash_lock
 	_dash_was_down = _is_dash_input_held()
+	_dash_charges_left = maxi(1, dash_charges)
+	_dash_recharge_timer = 0.0
+	_dash_recovery_timer = 0.0
+	_dash_buffer_timer = 0.0
 	_parry_time = 0.0
+	_parry_cooldown = 0.0
 	_parry_was_down = false
-	_bash_was_down = false
+	_parry_cue = 0.0
+	_parry_succeeded = false
+	_parry_ready_spark_time = 0.0
+	_stun_time = 0.0
 	_powerup_was_down = false
 	parrying = false
 	_boost_time = 0.0
 	_bounce_boost_time = 0.0
-	_bash_visual_time = 0.0
 	_pulse_ring_time = 0.0
 	_death_ring_time = 0.0
 	_hit_grace_timer = 0.0
 	_knockback_velocity = Vector2.ZERO
+	_aegis_time = 0.0
+	_aegis_shield = false
+	_plain_shield = false
+	_phase_time = 0.0
+	_haste_time = 0.0
+	_pierce_shots = 0
+	_slow_time = 0.0
+	_slow_mult = 1.0
+	_chain_time = 0.0
+	_chain_targets.clear()
 	velocity = Vector2.ZERO
 	if bow_sprite:
 		bow_sprite.position.x = bow_offset
 		bow_sprite.modulate = Color.WHITE
+	_update_parry_tag()
 	queue_redraw()
 
 
@@ -219,6 +265,7 @@ func _ready() -> void:
 	_apply_visual_identity()
 	_update_health_bar(true)
 	_update_powerup_icon()
+	_update_parry_tag()
 	if animated_sprite:
 		animated_sprite.play("default")
 
@@ -230,7 +277,19 @@ func _apply_visual_identity() -> void:
 		fill_bar.color = player_color
 	if name_tag:
 		name_tag.text = player_label
+		name_tag.visible = _name_tag_visible and not is_dead
 	queue_redraw()
+
+
+func set_name_tag_visible(show_name: bool) -> void:
+	_name_tag_visible = show_name
+	if name_tag:
+		name_tag.visible = show_name and not is_dead and is_alive
+
+
+func _update_parry_tag() -> void:
+	if parry_tag:
+		parry_tag.visible = false
 
 
 func _physics_process(delta: float) -> void:
@@ -249,23 +308,60 @@ func _physics_process(delta: float) -> void:
 		_dash_time = 0.0
 		return
 
+	var had_draw_fx := _is_charging or _parry_time > 0.0 or _parry_ready_spark_time > 0.0 or _pulse_ring_time > 0.0 or _bounce_boost_time > 0.0 or _aegis_time > 0.0 or _phase_time > 0.0 or _chain_time > 0.0 or _slow_time > 0.0 or _stun_time > 0.0
 	_hit_grace_timer = maxf(_hit_grace_timer - delta, 0.0)
 	_dash_lock_timer = maxf(_dash_lock_timer - delta, 0.0)
+	_dash_recovery_timer = maxf(_dash_recovery_timer - delta, 0.0)
+	_dash_buffer_timer = maxf(_dash_buffer_timer - delta, 0.0)
 	_boost_time = maxf(_boost_time - delta, 0.0)
 	_bounce_boost_time = maxf(_bounce_boost_time - delta, 0.0)
-	_bash_visual_time = maxf(_bash_visual_time - delta, 0.0)
 	_pulse_ring_time = maxf(_pulse_ring_time - delta, 0.0)
+	_parry_cue = maxf(_parry_cue - delta, 0.0)
+	_parry_ready_spark_time = maxf(_parry_ready_spark_time - delta, 0.0)
+	_stun_time = maxf(_stun_time - delta, 0.0)
+	var had_aegis := _aegis_time > 0.0
+	_aegis_time = maxf(_aegis_time - delta, 0.0)
+	if had_aegis and _aegis_time <= 0.0 and _aegis_shield:
+		_aegis_shield = false
+		if not _plain_shield:
+			has_shield = false
+			shield_changed.emit(self, false)
+		if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+			_broadcast_ability_state()
+			_broadcast_vitals()
+		queue_redraw()
+	_phase_time = maxf(_phase_time - delta, 0.0)
+	var had_haste := _haste_time > 0.0
+	_haste_time = maxf(_haste_time - delta, 0.0)
+	if had_haste and _haste_time <= 0.0 and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		_broadcast_ability_state()
+	_slow_time = maxf(_slow_time - delta, 0.0)
+	_chain_time = maxf(_chain_time - delta, 0.0)
+	if _slow_time <= 0.0:
+		_slow_mult = 1.0
+
+	if _dash_charges_left < maxi(1, dash_charges):
+		_dash_recharge_timer -= delta
+		if _dash_recharge_timer <= 0.0:
+			_dash_charges_left = mini(maxi(1, dash_charges), _dash_charges_left + 1)
+			_dash_recharge_timer = dash_recharge_time if _dash_charges_left < maxi(1, dash_charges) else 0.0
 
 	var is_local_auth := not multiplayer.has_multiplayer_peer() or is_multiplayer_authority()
 	if not is_local_auth:
 		_update_procedural_animation(delta)
+		_update_parry_tag()
 		return
 
 	_shoot_cooldown = maxf(_shoot_cooldown - delta, 0.0)
 	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
+	var was_parry_cd := _parry_cooldown
 	_parry_cooldown = maxf(_parry_cooldown - delta, 0.0)
-	_bash_cooldown = maxf(_bash_cooldown - delta, 0.0)
+	if was_parry_cd > 0.0 and _parry_cooldown <= 0.0:
+		_parry_ready_spark_time = 0.25
+		ArenaVFX.spawn_burst(get_parent(), global_position + Vector2(0, -16), Color("#8cf5c2"), 6, 70.0, 0.16, 2.0)
+		parry_state_changed.emit(self, "ready", 0.0)
 	_empty_cue_cooldown = maxf(_empty_cue_cooldown - delta, 0.0)
+	_update_parry_tag()
 
 	_regen_ammo(delta)
 
@@ -273,15 +369,20 @@ func _physics_process(delta: float) -> void:
 	var move_dir: Vector2 = inputs.move
 	var aim_dir: Vector2 = inputs.aim
 	var shoot_down: bool = inputs.shoot
-	var bash_just: bool = inputs.bash_just
 	var dash_just: bool = inputs.dash_just
 	var parry_just: bool = inputs.parry_just
 	var powerup_just: bool = inputs.powerup_just
 
+	if _stun_time > 0.0:
+		move_dir = Vector2.ZERO
+		shoot_down = false
+		dash_just = false
+		parry_just = false
+		powerup_just = false
+
 	_update_aim(delta, aim_dir, move_dir)
 	_handle_powerup_use(powerup_just)
 	_handle_charge_and_shoot(delta, shoot_down)
-	_handle_bash(bash_just)
 	_handle_dash(delta, dash_just, move_dir)
 	_handle_parry(delta, parry_just)
 	_handle_movement(delta, move_dir)
@@ -294,7 +395,7 @@ func _physics_process(delta: float) -> void:
 			_net_sync_timer = 0.033
 			_rpc_sync_motion.rpc(global_position, velocity, _aim.angle(), _is_charging, _charge, parrying)
 
-	if _is_charging or _bash_visual_time > 0.0 or _parry_time > 0.0 or _pulse_ring_time > 0.0 or _bounce_boost_time > 0.0 or ammo < max_ammo:
+	if had_draw_fx or _is_charging or _parry_time > 0.0 or _parry_ready_spark_time > 0.0 or _pulse_ring_time > 0.0 or _bounce_boost_time > 0.0 or _aegis_time > 0.0 or _phase_time > 0.0 or _chain_time > 0.0 or _slow_time > 0.0 or _stun_time > 0.0 or ammo < max_ammo:
 		queue_redraw()
 
 
@@ -307,21 +408,29 @@ func _rpc_sync_motion(pos: Vector2, vel: Vector2, aim_angle: float, charging: bo
 	_aim = Vector2.RIGHT.rotated(aim_angle)
 	_is_charging = charging
 	_charge = charge_val
+	var was_parrying := parrying
 	parrying = parry_on
+	if parry_on and not was_parrying:
+		_parry_time = parry_duration
+	elif not parry_on:
+		_parry_time = 0.0
 	if bow_pivot:
 		bow_pivot.rotation = aim_angle
 	if bow_sprite:
+		bow_sprite.flip_h = true
 		bow_sprite.flip_v = cos(aim_angle) < 0.0
 	if animated_sprite and absf(_aim.x) > 0.05:
 		animated_sprite.flip_h = _aim.x < 0.0
+	_update_parry_tag()
 	queue_redraw()
 
 
-@rpc("authority", "reliable")
-func _rpc_sync_vitals(hp: int, cur_ammo: int, shield_on: bool, held: int, dead: bool, bounce_t: float, boost_t: float) -> void:
-	if multiplayer.is_server():
+@rpc("any_peer", "reliable")
+func _rpc_sync_vitals(hp: float, cur_ammo: int, shield_on: bool, held: int, dead: bool, bounce_t: float, boost_t: float) -> void:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1:
 		return
 	var prev_hp := health
+	var prev_held := held_powerup
 	health = hp
 	ammo = cur_ammo
 	has_shield = shield_on
@@ -330,6 +439,9 @@ func _rpc_sync_vitals(hp: int, cur_ammo: int, shield_on: bool, held: int, dead: 
 	_boost_time = boost_t
 	_update_health_bar(false if hp < prev_hp else true)
 	_update_powerup_icon()
+	if held != GameConfig.PowerupType.NONE and held != prev_held:
+		var info := GameConfig.get_powerup_info(held)
+		ArenaVFX.spawn_floating_text_follow(self, info.name, info.color, 0.9)
 	health_changed.emit(self, health, max_health)
 	ammo_changed.emit(self, ammo, max_ammo)
 	shield_changed.emit(self, has_shield)
@@ -342,6 +454,22 @@ func _rpc_sync_vitals(hp: int, cur_ammo: int, shield_on: bool, held: int, dead: 
 func _broadcast_vitals() -> void:
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		_rpc_sync_vitals.rpc(health, ammo, has_shield, held_powerup, is_dead, _bounce_boost_time, _boost_time)
+
+
+func _broadcast_ability_state() -> void:
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		_rpc_sync_ability_state.rpc(_haste_time, _pierce_shots, _aegis_time)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_sync_ability_state(haste_t: float, pierce_shots: int, aegis_t: float) -> void:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1:
+		return
+	_haste_time = maxf(haste_t, 0.0)
+	_pierce_shots = maxi(pierce_shots, 0)
+	_aegis_time = maxf(aegis_t, 0.0)
+	if _aegis_time <= 0.0:
+		_aegis_shield = false
 
 
 func _regen_ammo(delta: float) -> void:
@@ -381,6 +509,38 @@ func _draw() -> void:
 			var regen_ratio := clampf(_ammo_regen_timer / maxf(ammo_regen_time, 0.01), 0.0, 1.0)
 			draw_rect(Rect2(Vector2(px, pip_y), Vector2(pip_w * regen_ratio, 2.5)), Color(0.65, 0.60, 0.52, 0.6))
 
+	# Dash charges sit just below the ammo pips so the dash economy is readable.
+	var charge_gap := 4.0
+	var charge_w := 7.0
+	var total_charge_w := float(maxi(1, dash_charges)) * charge_w + float(maxi(0, maxi(1, dash_charges) - 1)) * charge_gap
+	var charge_x := -total_charge_w * 0.5
+	for i in range(maxi(1, dash_charges)):
+		var cx := charge_x + float(i) * (charge_w + charge_gap)
+		var charge_full := i < _dash_charges_left
+		draw_rect(Rect2(Vector2(cx - 1, 43.0), Vector2(charge_w + 2, 4.0)), Color(0.12, 0.10, 0.09, 0.85))
+		if charge_full:
+			draw_rect(Rect2(Vector2(cx, 44.0), Vector2(charge_w, 2.0)), Color(0.46, 0.82, 1.0, 0.95))
+		elif i == _dash_charges_left and _dash_recharge_timer > 0.0:
+			var rr := clampf(1.0 - _dash_recharge_timer / maxf(dash_recharge_time, 0.01), 0.0, 1.0)
+			draw_rect(Rect2(Vector2(cx, 44.0), Vector2(charge_w * rr, 2.0)), Color(0.38, 0.62, 0.75, 0.7))
+
+	# Subtle parry-ready spark cue beside dash pips
+	var parry_pip_pos := Vector2(charge_x + total_charge_w + 6.0, 45.0)
+	var parry_pip_col := Color(0.45, 0.95, 0.72, 0.9)
+	if parrying:
+		parry_pip_col = Color(0.36, 0.98, 0.95, 1.0)
+	elif _parry_cooldown > 0.0:
+		parry_pip_col = Color(0.65, 0.42, 0.36, 0.55)
+	draw_circle(parry_pip_pos, 2.5, Color(0.10, 0.09, 0.08, 0.85))
+	draw_circle(parry_pip_pos, 1.8, parry_pip_col)
+	if _parry_cooldown <= 0.0 and not parrying:
+		# Small 4-point spark cue when parry is available
+		var sp := parry_pip_pos
+		var spark_len := 4.0 + (2.5 * (_parry_ready_spark_time / 0.25) if _parry_ready_spark_time > 0.0 else 0.0)
+		draw_line(sp + Vector2(-spark_len, 0), sp + Vector2(spark_len, 0), Color(0.65, 1.0, 0.85, 0.9), 1.2)
+		draw_line(sp + Vector2(0, -spark_len), sp + Vector2(0, spark_len), Color(0.65, 1.0, 0.85, 0.9), 1.2)
+		draw_circle(sp, 1.2, Color(1.0, 1.0, 1.0, 0.95))
+
 	if _bounce_boost_time > 0.0:
 		draw_arc(Vector2.ZERO, 21.5, 0.0, TAU, 24, Color("#b07ce8", 0.65), 1.8)
 
@@ -388,10 +548,33 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, 24.0, Color(0.37, 0.77, 0.83, 0.14))
 		draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 32, Color(0.37, 0.77, 0.83, 0.88), 2.4)
 
+	if _aegis_time > 0.0:
+		var aegis_pulse := 0.78 + 0.22 * sin(Time.get_ticks_msec() * 0.011)
+		draw_circle(Vector2.ZERO, 28.0, Color(0.35, 0.85, 0.95, 0.13))
+		draw_arc(Vector2.ZERO, 28.0, 0.0, TAU, 36, Color(0.42, 0.92, 1.0, aegis_pulse), 3.0)
+		draw_arc(Vector2.ZERO, 31.5, 0.4, TAU - 1.6, 24, Color(0.70, 1.0, 1.0, 0.45), 1.4)
+
+	if _phase_time > 0.0:
+		var phase_alpha := clampf(_phase_time / maxf(phase_duration, 0.01), 0.0, 1.0)
+		draw_circle(Vector2.ZERO, 18.0, Color(0.66, 0.35, 1.0, 0.18 * phase_alpha))
+		draw_arc(Vector2.ZERO, 24.0 + (1.0 - phase_alpha) * 12.0, 0.0, TAU, 28, Color(0.86, 0.62, 1.0, 0.85 * phase_alpha), 2.6)
+
+	if _slow_time > 0.0:
+		draw_circle(Vector2.ZERO, 17.5, Color(0.35, 0.55, 1.0, 0.18))
+		draw_arc(Vector2.ZERO, 20.0, 0.0, TAU, 24, Color(0.48, 0.70, 1.0, 0.62), 1.5)
+
 	if _parry_time > 0.0:
 		var t := 1.0 - (_parry_time / maxf(parry_duration, 0.01))
-		var r := lerpf(20.0, 34.0, t)
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 28, Color(0.98, 0.94, 0.78, 1.0 - t * 0.5), 3.0)
+		var r := lerpf(20.0, 36.0, t)
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, Color(0.98, 0.94, 0.78, 1.0 - t * 0.42), 4.2)
+		draw_arc(Vector2.ZERO, r * 0.78, -PI * 0.5, PI * 1.5, 28, Color(0.40, 1.0, 0.92, 1.0 - t * 0.35), 2.0)
+
+	if _chain_time > 0.0:
+		var chain_alpha := clampf(_chain_time / 0.28, 0.0, 1.0)
+		for point in _chain_targets:
+			var local_point := to_local(point)
+			var mid := local_point * 0.5 + Vector2(-local_point.y, local_point.x).normalized() * 12.0
+			draw_polyline(PackedVector2Array([Vector2.ZERO, mid, local_point]), Color(1.0, 0.92, 0.35, chain_alpha), 2.4)
 
 	if _pulse_ring_time > 0.0:
 		var pt := 1.0 - (_pulse_ring_time / 0.28)
@@ -410,18 +593,9 @@ func _draw() -> void:
 			fill_color = Color(0.65 * pulse + 0.35, 0.96, 0.88, 1.0)
 		draw_rect(Rect2(origin, Vector2(bar_w * ratio, bar_h)), fill_color)
 
-	if _bash_visual_time > 0.0:
-		var alpha := clampf(_bash_visual_time / 0.16, 0.0, 1.0)
-		var center_angle := _bash_dir.angle()
-		draw_arc(
-			Vector2.ZERO,
-			38.0,
-			center_angle - 0.95,
-			center_angle + 0.95,
-			16,
-			Color(0.98, 0.92, 0.74, alpha * 0.88),
-			6.0
-		)
+	if _stun_time > 0.0:
+		var stun_pulse := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.04)
+		draw_arc(Vector2.ZERO, 20.0, 0.0, TAU, 12, Color(1.0, 0.88, 0.25, stun_pulse), 2.2)
 
 
 func _gather_inputs(delta: float) -> Dictionary:
@@ -433,14 +607,13 @@ func _gather_inputs(delta: float) -> Dictionary:
 			"move": Input.get_vector("move_left", "move_right", "move_up", "move_down"),
 			"aim": get_global_mouse_position() - global_position,
 			"shoot": Input.is_action_pressed("shoot"),
-			"bash_just": Input.is_action_just_pressed("bash"),
 			"dash_just": Input.is_action_just_pressed("dash"),
 			"parry_just": Input.is_action_just_pressed("parry"),
 			"powerup_just": Input.is_action_just_pressed("use_powerup"),
 		}
 
 	# Controller strictly isolated by device_id
-	# RT = Shoot/Charge, LT = Bash, RB/LB = Parry (no B/Y), X = Use Powerup, A = Dash
+	# RT = Shoot/Charge, LT = Parry, X = Use Powerup, A = Dash
 	var raw_move := Vector2(
 		Input.get_joy_axis(device_id, JOY_AXIS_LEFT_X),
 		Input.get_joy_axis(device_id, JOY_AXIS_LEFT_Y)
@@ -454,20 +627,14 @@ func _gather_inputs(delta: float) -> Dictionary:
 	var aim := raw_aim.normalized() if raw_aim.length() > 0.22 else move
 
 	var shoot_now := Input.get_joy_axis(device_id, JOY_AXIS_TRIGGER_RIGHT) > 0.35
-	var bash_now := Input.get_joy_axis(device_id, JOY_AXIS_TRIGGER_LEFT) > 0.35
-	var dash_now := Input.is_joy_button_pressed(device_id, JOY_BUTTON_A)
-	var parry_now := (
-		Input.is_joy_button_pressed(device_id, JOY_BUTTON_RIGHT_SHOULDER)
-		or Input.is_joy_button_pressed(device_id, JOY_BUTTON_LEFT_SHOULDER)
-	)
-	var powerup_now := Input.is_joy_button_pressed(device_id, JOY_BUTTON_X)
+	var dash_now := Input.is_joy_button_pressed(device_id, JOY_BUTTON_A) or Input.is_joy_button_pressed(device_id, JOY_BUTTON_RIGHT_SHOULDER)
+	var parry_now := Input.get_joy_axis(device_id, JOY_AXIS_TRIGGER_LEFT) > 0.35
+	var powerup_now := Input.is_joy_button_pressed(device_id, JOY_BUTTON_X) or Input.is_joy_button_pressed(device_id, JOY_BUTTON_LEFT_SHOULDER)
 
-	var bash_just := bash_now and not _bash_was_down
 	var dash_just := dash_now and not _dash_was_down
 	var parry_just := parry_now and not _parry_was_down
 	var powerup_just := powerup_now and not _powerup_was_down
 
-	_bash_was_down = bash_now
 	_dash_was_down = dash_now
 	_parry_was_down = parry_now
 	_powerup_was_down = powerup_now
@@ -476,7 +643,6 @@ func _gather_inputs(delta: float) -> Dictionary:
 		"move": move,
 		"aim": aim,
 		"shoot": shoot_now,
-		"bash_just": bash_just,
 		"dash_just": dash_just,
 		"parry_just": parry_just,
 		"powerup_just": powerup_just,
@@ -506,7 +672,6 @@ func _compute_bot_inputs(delta: float) -> Dictionary:
 			"move": Vector2.ZERO,
 			"aim": _aim,
 			"shoot": false,
-			"bash_just": false,
 			"dash_just": false,
 			"parry_just": false,
 			"powerup_just": false,
@@ -545,7 +710,6 @@ func _compute_bot_inputs(delta: float) -> Dictionary:
 				dash_just = true
 		_bot_last_pos = global_position
 
-	var bash_just := dist < 48.0 and _bash_cooldown <= 0.0
 	if not dash_just and dist < 95.0 and _dash_cooldown <= 0.0 and randf() < 0.025:
 		dash_just = true
 	var powerup_just := held_powerup != GameConfig.PowerupType.NONE and randf() < 0.04
@@ -576,7 +740,6 @@ func _compute_bot_inputs(delta: float) -> Dictionary:
 		"move": desired_move,
 		"aim": dir_to,
 		"shoot": shoot_down,
-		"bash_just": bash_just,
 		"dash_just": dash_just,
 		"parry_just": false,
 		"powerup_just": powerup_just,
@@ -603,6 +766,8 @@ func collect_powerup(ptype: int) -> void:
 	_update_powerup_icon()
 	powerup_changed.emit(self, held_powerup)
 	_play_squash_stretch(Vector2(1.20, 0.84), 0.14)
+	var info := GameConfig.get_powerup_info(ptype)
+	ArenaVFX.spawn_floating_text_follow(self, info.name, info.color, 0.9)
 	_broadcast_vitals()
 
 
@@ -634,10 +799,10 @@ func _activate_held_powerup() -> void:
 		GameConfig.PowerupType.SPEED_BOOST:
 			_boost_time = speed_boost_duration
 			_play_flash(Color(2.2, 1.9, 0.7, 1.0), 0.2)
-			ArenaVFX.spawn_floating_text(get_parent(), global_position, "SPEED!", Color("#f2b84b"), 0.95)
 			GameConfig.play_sfx(&"dash", 1.35)
 		GameConfig.PowerupType.SHIELD:
 			has_shield = true
+			_plain_shield = true
 			shield_changed.emit(self, true)
 			_play_flash(Color(0.6, 2.2, 2.6, 1.0), 0.22)
 			ArenaVFX.spawn_burst(get_parent(), global_position, Color("#5ec4d4"), 12, 140.0, 0.26, 3.0)
@@ -648,12 +813,43 @@ func _activate_held_powerup() -> void:
 		GameConfig.PowerupType.BOUNCE_BOOST:
 			_bounce_boost_time = bounce_boost_duration
 			_play_flash(Color(1.8, 1.0, 2.4, 1.0), 0.22)
-			ArenaVFX.spawn_floating_text(get_parent(), global_position, "RICOCHET!", Color("#b07ce8"), 0.95)
 			GameConfig.play_sfx(&"parry", 1.1)
 			queue_redraw()
 		GameConfig.PowerupType.SHOCKWAVE:
 			_trigger_shockwave()
+		GameConfig.PowerupType.GRAPPLE:
+			_ability_blink_zip()
+		GameConfig.PowerupType.SMOKE:
+			_ability_smoke_bomb()
+		GameConfig.PowerupType.PIERCE_SHOT:
+			_pierce_shots = 3
+			_play_flash(Color(2.4, 1.5, 0.5, 1.0), 0.22)
+			GameConfig.play_sfx(&"pierce")
+		GameConfig.PowerupType.AEGIS_BARRIER:
+			has_shield = true
+			_aegis_shield = true
+			_aegis_time = aegis_duration
+			shield_changed.emit(self, true)
+			_play_flash(Color(0.6, 2.4, 2.8, 1.0), 0.24)
+			ArenaVFX.spawn_burst(get_parent(), global_position, Color("#5ec4d4"), 18, 190.0, 0.34, 3.4)
+			GameConfig.play_sfx(&"aegis")
+			queue_redraw()
+		GameConfig.PowerupType.GRAVITY_PULL:
+			_ability_gravity_pull()
+		GameConfig.PowerupType.MINE_TRAP:
+			_ability_mine_trap()
+		GameConfig.PowerupType.TIME_SLOW:
+			_ability_time_slow()
+		GameConfig.PowerupType.HASTE_SURGE:
+			_ability_haste_surge()
+		GameConfig.PowerupType.DECOY:
+			_ability_decoy()
+		GameConfig.PowerupType.PHASE_STEP:
+			_ability_phase_step()
+		GameConfig.PowerupType.CHAIN_PULSE:
+			_ability_chain_pulse()
 
+	_broadcast_ability_state()
 	_broadcast_vitals()
 
 
@@ -666,9 +862,8 @@ func _fire_triple_volley() -> void:
 	var game := get_node_or_null("/root/Main")
 	if game and game.has_method("request_shot"):
 		for angle_offset in [-spread, 0.0, spread]:
-			game.call("request_shot", self, spawn_pos, base_dir.rotated(angle_offset), Color("#e8645a"), 0.75, extra_b, spd_m)
+			game.call("request_shot", self, spawn_pos, base_dir.rotated(angle_offset), Color("#e8645a"), 0.75, extra_b, spd_m, 0)
 	_play_squash_stretch(Vector2(0.84, 1.18), 0.14)
-	ArenaVFX.spawn_floating_text(get_parent(), global_position, "TRIPLE!", Color("#e8645a"), 0.95)
 	GameConfig.play_sfx(&"power_shoot", 1.15)
 	_notify_camera_shake(3.2, 0.1)
 
@@ -677,7 +872,6 @@ func _trigger_shockwave() -> void:
 	_pulse_ring_time = 0.28
 	_play_squash_stretch(Vector2(1.3, 0.75), 0.16)
 	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#5cd69a"), 18, 220.0, 0.3, 3.2)
-	ArenaVFX.spawn_floating_text(get_parent(), global_position, "SHOCKWAVE!", Color("#5cd69a"), 0.95)
 	GameConfig.play_sfx(&"pulse")
 	_notify_camera_shake(5.0, 0.16)
 	queue_redraw()
@@ -690,15 +884,204 @@ func _trigger_shockwave() -> void:
 		var offset: Vector2 = node.global_position - global_position
 		if offset.length() <= pulse_radius:
 			var dir := offset.normalized() if not offset.is_zero_approx() else Vector2.RIGHT
-			if node.has_method("receive_bash"):
-				node.call("receive_bash", dir, 1, pulse_knockback)
+			# Shockwave is displacement-only: it never deals damage.
+			var kb = node.get("_knockback_velocity")
+			if kb is Vector2:
+				node.set("_knockback_velocity", kb + dir * pulse_knockback)
+			if node.has_method("apply_slow"):
+				node.call("apply_slow", 0.35, 0.82)
 
 	for arrow_node in get_tree().get_nodes_in_group("arrows"):
 		if not (arrow_node is Node2D):
 			continue
 		if arrow_node.global_position.distance_to(global_position) <= pulse_radius:
 			if arrow_node.has_method("reflect"):
-				arrow_node.call("reflect", self)
+				# Stronger than a normal parry: reflected arrows come back fast.
+				arrow_node.call("reflect", self, 1.75)
+				ArenaVFX.spawn_burst(get_parent(), arrow_node.global_position, Color("#5cd69a"), 8, 140.0, 0.2, 2.8)
+
+
+func _ability_blink_zip() -> void:
+	var from := global_position
+	var desired := from + _aim * blink_distance
+	var space := get_world_2d().direct_space_state
+	if space:
+		var query := PhysicsRayQueryParameters2D.create(from, desired, GameConfig.LAYER_WALLS)
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			desired = hit.position - _aim * 20.0
+	var motion := desired - from
+	var final_pos := from
+	for i in range(10, 0, -1):
+		var candidate := from + motion * (float(i) / 10.0)
+		if not test_move(global_transform, candidate - from):
+			final_pos = candidate
+			break
+	global_position = final_pos
+	_phase_time = maxf(_phase_time, 0.12)
+	_play_flash(Color(0.65, 2.2, 1.3, 1.0), 0.2)
+	ArenaVFX.spawn_afterimage(get_parent(), animated_sprite, from, player_color)
+	ArenaVFX.spawn_burst(get_parent(), from, Color("#7bd88f"), 12, 170.0, 0.26, 2.8)
+	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#c7ffd8"), 14, 190.0, 0.26, 3.0)
+	GameConfig.play_sfx(&"blink")
+
+
+func _ability_smoke_bomb() -> void:
+	for node in get_tree().get_nodes_in_group("players"):
+		if node == self or not (node is Node2D):
+			continue
+		if node.get("is_dead") == true or node.get("is_alive") == false:
+			continue
+		var offset: Vector2 = node.global_position - global_position
+		if offset.length() <= smoke_radius:
+			if node.has_method("apply_slow"):
+				node.call("apply_slow", 2.4, 0.52)
+			ArenaVFX.spawn_burst(get_parent(), node.global_position, Color("#9b8cff"), 10, 90.0, 0.32, 3.0)
+	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#9b8cff"), 30, 250.0, 0.55, 4.4)
+	GameConfig.play_sfx(&"smoke")
+
+
+func _ability_gravity_pull() -> void:
+	var pull_point := global_position + _aim * 72.0
+	for node in get_tree().get_nodes_in_group("players"):
+		if node == self or not (node is Node2D):
+			continue
+		if node.get("is_dead") == true or node.get("is_alive") == false:
+			continue
+		var offset: Vector2 = pull_point - node.global_position
+		if offset.length() <= gravity_radius:
+			var dir := offset.normalized() if not offset.is_zero_approx() else Vector2.RIGHT
+			var kb = node.get("_knockback_velocity")
+			if kb is Vector2:
+				node.set("_knockback_velocity", kb + dir * 620.0)
+			if node.has_method("apply_slow"):
+				node.call("apply_slow", 0.8, 0.72)
+	ArenaVFX.spawn_burst(get_parent(), pull_point, Color("#b07ce8"), 28, 260.0, 0.45, 4.2)
+	GameConfig.play_sfx(&"gravity")
+	_notify_camera_shake(4.0, 0.16)
+
+
+func _ability_mine_trap() -> void:
+	var mine := Area2D.new()
+	mine.name = "MineTrap"
+	mine.set_script(MineTrapScript)
+	mine.call("setup", self, Color("#ff595e"))
+	var shape := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = 20.0
+	shape.shape = circle
+	mine.add_child(shape)
+	var parent := get_parent()
+	if parent == null:
+		return
+	parent.add_child(mine)
+	mine.global_position = global_position
+	GameConfig.play_sfx(&"mine", 1.1)
+
+
+func _ability_time_slow() -> void:
+	for node in get_tree().get_nodes_in_group("players"):
+		if node == self or not (node is Node2D):
+			continue
+		if node.get("is_dead") == true or node.get("is_alive") == false:
+			continue
+		if node.global_position.distance_to(global_position) <= 230.0:
+			if node.has_method("apply_slow"):
+				node.call("apply_slow", 2.8, 0.45)
+			ArenaVFX.spawn_burst(get_parent(), node.global_position, Color("#70d6ff"), 12, 110.0, 0.35, 3.0)
+	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#70d6ff"), 32, 300.0, 0.6, 4.4)
+	GameConfig.play_sfx(&"slow")
+
+
+func _ability_haste_surge() -> void:
+	_boost_time = maxf(_boost_time, haste_duration)
+	_haste_time = haste_duration
+	_play_flash(Color(2.6, 2.1, 0.55, 1.0), 0.24)
+	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#ffd23f"), 20, 210.0, 0.34, 3.5)
+	GameConfig.play_sfx(&"haste")
+
+
+func _ability_decoy() -> void:
+	var decoy := CharacterBody2D.new()
+	decoy.name = "Decoy"
+	decoy.set_script(DecoyScript)
+	decoy.call("setup", self, player_color, 5.0)
+	var shape := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = 13.5
+	shape.shape = circle
+	decoy.add_child(shape)
+	var parent := get_parent()
+	if parent == null:
+		return
+	parent.add_child(decoy)
+	decoy.global_position = global_position + _aim * 30.0
+	GameConfig.play_sfx(&"decoy")
+
+
+func _ability_phase_step() -> void:
+	_phase_time = phase_duration
+	_hit_grace_timer = maxf(_hit_grace_timer, phase_duration)
+	var from := global_position
+	var motion := _aim * 74.0
+	for i in range(6, 0, -1):
+		var candidate := from + motion * (float(i) / 6.0)
+		if not test_move(global_transform, candidate - from):
+			global_position = candidate
+			break
+	_play_flash(Color(0.8, 0.5, 2.4, 1.0), 0.24)
+	ArenaVFX.spawn_afterimage(get_parent(), animated_sprite, from, Color("#c77dff"))
+	ArenaVFX.spawn_afterimage(get_parent(), animated_sprite, global_position, Color("#e2b8ff"))
+	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#c77dff"), 18, 170.0, 0.34, 3.4)
+	GameConfig.play_sfx(&"phase")
+
+
+func _ability_chain_pulse() -> void:
+	_chain_time = 0.28
+	_chain_targets.clear()
+	for node in get_tree().get_nodes_in_group("players"):
+		if node == self or not (node is Node2D):
+			continue
+		if node.get("is_dead") == true or node.get("is_alive") == false:
+			continue
+		var offset: Vector2 = node.global_position - global_position
+		if offset.length() <= chain_radius:
+			var dir := offset.normalized() if not offset.is_zero_approx() else Vector2.RIGHT
+			_chain_targets.append(node.global_position)
+			if node.has_method("receive_bash"):
+				node.call("receive_bash", dir, 0.0, 360.0)
+			if node.has_method("apply_stun"):
+				node.call("apply_stun", 0.5)
+	_play_squash_stretch(Vector2(1.28, 0.78), 0.15)
+	_play_flash(Color(2.6, 2.0, 0.4, 1.0), 0.2)
+	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#ffd23f"), 24, 240.0, 0.36, 3.8)
+	GameConfig.play_sfx(&"chain")
+	_notify_camera_shake(4.6, 0.16)
+	queue_redraw()
+
+
+func apply_slow(duration: float, multiplier: float) -> void:
+	if duration <= 0.0:
+		return
+	_slow_time = maxf(_slow_time, duration)
+	_slow_mult = minf(_slow_mult if _slow_time > 0.0 else 1.0, clampf(multiplier, 0.15, 1.0))
+	queue_redraw()
+
+
+func apply_stun(duration: float) -> void:
+	if duration <= 0.0:
+		return
+	_stun_time = maxf(_stun_time, duration)
+	_is_charging = false
+	_charge = 0.0
+	_was_full_charge = false
+	queue_redraw()
+
+
+func _notify_combat(text: String, tint: Color) -> void:
+	var game := get_node_or_null("/root/Main")
+	if game and game.has_method("notify_combat_feedback"):
+		game.call("notify_combat_feedback", text, tint)
 
 
 func _update_powerup_icon() -> void:
@@ -722,6 +1105,7 @@ func _update_aim(delta: float, aim_dir: Vector2, move_dir: Vector2) -> void:
 	if bow_pivot:
 		bow_pivot.rotation = lerp_angle(bow_pivot.rotation, _aim.angle(), minf(1.0, aim_smooth_speed * delta))
 		if bow_sprite:
+			bow_sprite.flip_h = true
 			bow_sprite.flip_v = cos(bow_pivot.rotation) < 0.0
 			var ratio := clampf(_charge / maxf(charge_time, 0.01), 0.0, 1.0)
 			bow_sprite.position.x = lerpf(bow_offset, bow_offset - 5.0, ratio if _is_charging else 0.0)
@@ -732,6 +1116,15 @@ func _update_aim(delta: float, aim_dir: Vector2, move_dir: Vector2) -> void:
 
 
 func _handle_charge_and_shoot(delta: float, shoot_down: bool) -> void:
+	if _dash_time > 0.0 or parrying:
+		if _is_charging:
+			_is_charging = false
+			_charge = 0.0
+			_was_full_charge = false
+			queue_redraw()
+		_shoot_was_down = shoot_down
+		return
+
 	if shoot_down and not _shoot_was_down and ammo <= 0:
 		if _empty_cue_cooldown <= 0.0:
 			_empty_cue_cooldown = 0.35
@@ -768,14 +1161,19 @@ func _fire_arrow(charge_ratio: float) -> void:
 		return
 	ammo = maxi(0, ammo - 1)
 	ammo_changed.emit(self, ammo, max_ammo)
-	_shoot_cooldown = shoot_cooldown
+	_shoot_cooldown = shoot_cooldown * (0.55 if _haste_time > 0.0 else 1.0)
 
 	var spawn_pos := muzzle.global_position if muzzle else global_position + _aim * (bow_offset + 4.0)
 	var shot_dir := Vector2.RIGHT.rotated(bow_pivot.rotation) if bow_pivot else _aim
 	var is_power := charge_ratio >= 0.99
 	var extra_b := bounce_boost_extra if _bounce_boost_time > 0.0 else 0
-	var spd_m := bounce_boost_speed_mult if _bounce_boost_time > 0.0 else 1.0
+	var spd_m := bounce_boost_speed_mult if _bounce_boost_time > 0.0 else (1.12 if _haste_time > 0.0 else 1.0)
 	var shot_color := Color("#b07ce8") if _bounce_boost_time > 0.0 else player_color
+	var pierce_count := 0
+	if _pierce_shots > 0:
+		_pierce_shots -= 1
+		pierce_count = 1
+		shot_color = Color("#ff9f43")
 
 	_play_squash_stretch(Vector2(0.84, 1.18), 0.12)
 	GameConfig.play_sfx(&"power_shoot" if is_power else &"shoot")
@@ -784,58 +1182,7 @@ func _fire_arrow(charge_ratio: float) -> void:
 
 	var game := get_node_or_null("/root/Main")
 	if game and game.has_method("request_shot"):
-		game.call("request_shot", self, spawn_pos, shot_dir, shot_color, charge_ratio, extra_b, spd_m)
-
-
-func _handle_bash(bash_just: bool) -> void:
-	if not bash_just or _bash_cooldown > 0.0:
-		return
-	_bash_cooldown = bash_cooldown
-	_bash_dir = _aim
-	_bash_visual_time = 0.16
-	_knockback_velocity += _aim * bash_lunge_speed
-	_play_squash_stretch(Vector2(1.32, 0.76), 0.14)
-	GameConfig.play_sfx(&"bash")
-	queue_redraw()
-
-	_is_charging = false
-	_charge = 0.0
-	_was_full_charge = false
-
-	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
-		_rpc_request_bash.rpc_id(1, _aim)
-		return
-	_resolve_bash_hits(_aim)
-
-
-@rpc("any_peer", "reliable")
-func _rpc_request_bash(aim_dir: Vector2) -> void:
-	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != owner_peer_id:
-		return
-	_resolve_bash_hits(aim_dir)
-
-
-func _resolve_bash_hits(aim_dir: Vector2) -> void:
-	var dir := aim_dir.normalized() if not aim_dir.is_zero_approx() else _aim
-	for node in get_tree().get_nodes_in_group("players"):
-		if node == self or not (node is Node2D):
-			continue
-		if node.get("is_dead") == true or node.get("is_alive") == false:
-			continue
-		var offset: Vector2 = node.global_position - global_position
-		if offset.length() <= bash_range and (offset.is_zero_approx() or offset.normalized().dot(dir) >= 0.1):
-			if node.has_method("receive_bash"):
-				node.call("receive_bash", dir, bash_damage, bash_knockback)
-
-	for arrow_node in get_tree().get_nodes_in_group("arrows"):
-		if not (arrow_node is Node2D):
-			continue
-		var offset: Vector2 = arrow_node.global_position - global_position
-		if offset.length() <= bash_range + 14.0 and (offset.is_zero_approx() or offset.normalized().dot(dir) >= 0.0):
-			if arrow_node.has_method("reflect"):
-				arrow_node.call("reflect", self)
-				GameConfig.play_sfx(&"parry")
-				ArenaVFX.spawn_floating_text(get_parent(), global_position, "DEFLECT!", Color(0.98, 0.90, 0.52, 1.0), 0.9)
+		game.call("request_shot", self, spawn_pos, shot_dir, shot_color, charge_ratio, extra_b, spd_m, pierce_count)
 
 
 func _handle_dash(delta: float, dash_just: bool, move_dir: Vector2) -> void:
@@ -853,17 +1200,48 @@ func _handle_dash(delta: float, dash_just: bool, move_dir: Vector2) -> void:
 		_play_squash_stretch(Vector2(1.25, 0.78), 0.14)
 		ArenaVFX.spawn_dust(get_parent(), global_position + Vector2(0, 14), _dash_direction)
 
-	if dash_just and _dash_lock_timer <= 0.0 and _dash_cooldown <= 0.0 and _dash_time <= 0.0 and ammo >= dash_ammo_cost:
-		if dash_ammo_cost > 0:
-			ammo = maxi(0, ammo - dash_ammo_cost)
-			ammo_changed.emit(self, ammo, max_ammo)
-		_dash_direction = move_dir.normalized() if move_dir != Vector2.ZERO else _aim
-		_dash_time = dash_duration
-		_dash_cooldown = dash_cooldown
-		_afterimage_timer = 0.0
-		_play_squash_stretch(Vector2(1.38, 0.72), dash_duration)
-		ArenaVFX.spawn_dust(get_parent(), global_position + Vector2(0, 14), _dash_direction)
-		GameConfig.play_sfx(&"dash")
+	var available := _dash_available()
+	if dash_just:
+		if available:
+			_start_dash(move_dir)
+		else:
+			_dash_buffer_timer = dash_buffer_time
+	elif _dash_buffer_timer > 0.0 and available:
+		_start_dash(move_dir)
+
+
+func _dash_available() -> bool:
+	return (
+		_dash_time <= 0.0
+		and _dash_lock_timer <= 0.0
+		and _dash_cooldown <= 0.0
+		and _dash_recovery_timer <= 0.0
+		and _dash_charges_left > 0
+		and not _is_charging
+		and not parrying
+		and _stun_time <= 0.0
+	)
+
+
+func _start_dash(move_dir: Vector2) -> void:
+	if not _dash_available():
+		return
+	_dash_buffer_timer = 0.0
+	_dash_charges_left = maxi(0, _dash_charges_left - 1)
+	if _dash_recharge_timer <= 0.0 and _dash_charges_left < maxi(1, dash_charges):
+		_dash_recharge_timer = dash_recharge_time
+	_dash_direction = move_dir.normalized() if move_dir != Vector2.ZERO else _aim
+	_dash_time = dash_duration
+	_dash_cooldown = dash_cooldown
+	_dash_recovery_timer = dash_duration + dash_recovery
+	_afterimage_timer = 0.0
+	_is_charging = false
+	_charge = 0.0
+	_was_full_charge = false
+	_play_squash_stretch(Vector2(1.38, 0.72), dash_duration)
+	ArenaVFX.spawn_dust(get_parent(), global_position + Vector2(0, 14), _dash_direction)
+	GameConfig.play_sfx(&"dash")
+	queue_redraw()
 
 
 func _handle_parry(delta: float, parry_just: bool) -> void:
@@ -871,20 +1249,40 @@ func _handle_parry(delta: float, parry_just: bool) -> void:
 		_parry_time = maxf(_parry_time - delta, 0.0)
 		if _parry_time <= 0.0:
 			_set_parrying_state(false)
+			if _parry_succeeded:
+				_parry_cooldown = 0.0
+				parry_state_changed.emit(self, "ready", 0.0)
+			else:
+				_parry_cooldown = parry_cooldown
+				parry_state_changed.emit(self, "cooldown", _parry_cooldown)
+			_update_parry_tag()
+			queue_redraw()
 
-	if parry_just and _parry_cooldown <= 0.0 and not parrying:
+	if parry_just and _parry_cooldown <= 0.0 and not parrying and _dash_time <= 0.0 and _stun_time <= 0.0:
 		_parry_time = parry_duration
-		_parry_cooldown = parry_cooldown
+		_parry_succeeded = false
+		_is_charging = false
+		_charge = 0.0
+		_was_full_charge = false
 		_set_parrying_state(true)
+		_parry_cue = 0.2
 		_play_flash(Color(10, 10, 10, 1), parry_duration)
 		_play_squash_stretch(Vector2(1.18, 0.85), 0.14)
+		ArenaVFX.spawn_burst(get_parent(), global_position, Color("#8cf5c2"), 16, 190.0, 0.28, 3.4)
 		GameConfig.play_sfx(&"parry", 0.9, -3.0)
+		parry_state_changed.emit(self, "active", _parry_cooldown)
+		_update_parry_tag()
+		queue_redraw()
+	elif parry_just and _parry_cooldown > 0.0 and _parry_cue <= 0.0:
+		_parry_cue = 0.35
+		GameConfig.play_sfx(&"empty", 1.1)
 
 
 func _set_parrying_state(active: bool) -> void:
 	if parrying == active:
 		return
 	parrying = active
+	_update_parry_tag()
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server() and is_multiplayer_authority():
 		_rpc_set_parrying.rpc_id(1, active)
 
@@ -904,6 +1302,10 @@ func _handle_movement(delta: float, move_dir: Vector2) -> void:
 		return
 
 	var speed_mult := charge_move_multiplier if _is_charging else (boost_move_multiplier if _boost_time > 0.0 else 1.0)
+	if _slow_time > 0.0:
+		speed_mult *= _slow_mult
+	if parrying:
+		speed_mult *= 0.72
 	var target_vel := move_dir * max_speed * speed_mult
 	var base_vel := velocity - _knockback_velocity
 	if move_dir != Vector2.ZERO:
@@ -942,72 +1344,114 @@ func _update_procedural_animation(delta: float) -> void:
 			animated_sprite.scale = animated_sprite.scale.lerp(idle_scale, minf(1.0, 10.0 * delta))
 
 
-func receive_arrow(arrow: Node2D, hit_dir: Vector2, damage: int, knockback: float) -> bool:
+func receive_arrow(arrow: Node2D, hit_dir: Vector2, damage: float, knockback: float) -> bool:
 	if is_dead or not is_alive:
 		return true
 
+	if _phase_time > 0.0:
+		_play_flash(Color(1.8, 1.2, 3.2, 1.0), 0.16)
+		return false
+
+	if _aegis_time > 0.0:
+		if arrow.has_method("reflect"):
+			arrow.call("reflect", self, 1.42)
+		_play_flash(Color(0.6, 2.4, 2.8, 1.0), 0.18)
+		ArenaVFX.spawn_burst(get_parent(), global_position, Color("#5ec4d4"), 18, 210.0, 0.3, 3.2)
+		GameConfig.play_sfx(&"aegis", 1.2)
+		_notify_camera_shake(3.4, 0.11)
+		return false
+
 	if parrying:
 		if arrow.has_method("reflect"):
-			arrow.call("reflect", self)
+			arrow.call("reflect", self, 1.18)
+		_parry_succeeded = true
+		_parry_cooldown = 0.0
+		_parry_time = 0.0
+		_parry_ready_spark_time = 0.22
+		_set_parrying_state(false)
 		_play_flash(Color(10, 10, 10, 1), 0.18)
 		_play_squash_stretch(Vector2(1.25, 0.78), 0.12)
-		ArenaVFX.spawn_floating_text(get_parent(), global_position, "PARRY!", Color(0.98, 0.92, 0.48, 1.0), 1.05)
+		ArenaVFX.spawn_burst(get_parent(), global_position, Color("#8cf5c2"), 20, 240.0, 0.3, 3.4)
 		GameConfig.play_sfx(&"parry", 1.2)
 		_notify_camera_shake(3.4, 0.11)
+		parry_state_changed.emit(self, "ready", 0.0)
+		queue_redraw()
 		return false
 
 	_apply_hit(hit_dir, damage, knockback)
 	return true
 
 
-func receive_bash(hit_dir: Vector2, damage: int, knockback: float) -> void:
+func receive_bash(hit_dir: Vector2, damage: float, knockback: float) -> void:
 	if is_dead or not is_alive:
+		return
+	if _phase_time > 0.0:
+		return
+	if _aegis_time > 0.0:
+		_knockback_velocity += -hit_dir.normalized() * knockback * 0.4
+		ArenaVFX.spawn_burst(get_parent(), global_position, Color("#5ec4d4"), 16, 200.0, 0.26, 3.2)
+		GameConfig.play_sfx(&"aegis", 1.1)
 		return
 	if parrying:
 		_knockback_velocity += -hit_dir.normalized() * knockback * 0.4
-		ArenaVFX.spawn_floating_text(get_parent(), global_position, "PARRIED!", Color(0.98, 0.92, 0.48, 1.0), 1.0)
+		_parry_succeeded = true
+		_parry_cooldown = 0.0
+		_parry_time = 0.0
+		_parry_ready_spark_time = 0.22
+		_set_parrying_state(false)
+		ArenaVFX.spawn_burst(get_parent(), global_position, Color("#8cf5c2"), 16, 200.0, 0.26, 3.2)
 		GameConfig.play_sfx(&"parry", 1.15)
+		parry_state_changed.emit(self, "ready", 0.0)
+		queue_redraw()
 		return
 	_apply_hit(hit_dir, damage, knockback)
 
 
-func _apply_hit(hit_dir: Vector2, damage: int, knockback: float) -> void:
+func _apply_hit(hit_dir: Vector2, damage: float, knockback: float) -> void:
 	if is_dead or not is_alive or _hit_grace_timer > 0.0:
 		return
 
-	_hit_grace_timer = hit_grace_time
 	var dir := hit_dir.normalized() if not hit_dir.is_zero_approx() else Vector2.RIGHT
+	if damage <= 0.0:
+		_knockback_velocity += dir * knockback
+		return
+
+	_hit_grace_timer = hit_grace_time
 
 	if has_shield:
 		has_shield = false
+		_aegis_shield = false
+		_plain_shield = false
+		_aegis_time = 0.0
 		shield_changed.emit(self, false)
 		queue_redraw()
 		_knockback_velocity += dir * (knockback * 0.65)
 		_play_flash(Color(0.6, 2.4, 2.8, 1.0), 0.22)
 		_play_squash_stretch(Vector2(1.25, 0.78), 0.14)
-		ArenaVFX.spawn_floating_text(get_parent(), global_position, "BLOCKED", Color("#5ec4d4"), 0.9)
 		ArenaVFX.spawn_burst(get_parent(), global_position, Color("#5ec4d4"), 14, 180.0, 0.28, 3.0)
 		GameConfig.play_sfx(&"parry", 0.75)
 		_notify_camera_shake(3.5, 0.12)
+		_broadcast_ability_state()
 		_broadcast_vitals()
 		return
 
-	var applied_dmg := maxi(1, damage)
-	health = maxi(0, health - applied_dmg)
+	var applied_dmg := maxf(0.5, damage)
+	health = maxf(0.0, health - applied_dmg)
 	_knockback_velocity += dir * knockback
 	_update_health_bar(false)
 	health_changed.emit(self, health, max_health)
 
 	_play_flash(Color(10, 10, 10, 1), 0.18)
 	_play_squash_stretch(Vector2(1.32, 0.72), 0.16)
-	ArenaVFX.spawn_floating_text(get_parent(), global_position, "-%d" % applied_dmg, Color("#e8645a"), 1.15)
+	var dmg_txt := "-%d" % int(roundf(applied_dmg)) if is_equal_approx(applied_dmg, roundf(applied_dmg)) else "-%.1f" % applied_dmg
+	ArenaVFX.spawn_floating_text(get_parent(), global_position, dmg_txt, Color("#e8645a"), 1.15)
 	ArenaVFX.spawn_burst(get_parent(), global_position, Color("#e8645a"), 12, 180.0, 0.26, 3.2)
 	GameConfig.play_sfx(&"hit", randf_range(0.92, 1.08))
 	GameConfig.trigger_hitstop(hitstop_duration, hitstop_scale)
-	_notify_camera_shake(6.0 if applied_dmg >= 2 else 4.2, 0.15)
+	_notify_camera_shake(5.2 if applied_dmg >= 1.0 else 3.6, 0.14)
 	_broadcast_vitals()
 
-	if health <= 0:
+	if health <= 0.0:
 		_pop_and_eliminate()
 
 
@@ -1022,9 +1466,9 @@ func _pop_and_eliminate() -> void:
 	eliminated.emit(self)
 
 
-@rpc("authority", "reliable")
+@rpc("any_peer", "reliable")
 func _rpc_eliminate_pop() -> void:
-	if multiplayer.is_server() or is_dead:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1 or is_dead:
 		return
 	is_dead = true
 	is_alive = false
@@ -1036,6 +1480,10 @@ func _pop_and_eliminate_visuals() -> void:
 	is_alive = false
 	_is_charging = false
 	parrying = false
+	_parry_time = 0.0
+	_parry_ready_spark_time = 0.0
+	_stun_time = 0.0
+	queue_redraw()
 	if collision_shape:
 		collision_shape.set_deferred("disabled", true)
 	if bow_pivot:
@@ -1044,6 +1492,8 @@ func _pop_and_eliminate_visuals() -> void:
 		health_bar_root.visible = false
 	if name_tag:
 		name_tag.visible = false
+	if parry_tag:
+		parry_tag.visible = false
 	if powerup_icon:
 		powerup_icon.visible = false
 	set_physics_process(false)
