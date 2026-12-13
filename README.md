@@ -2,6 +2,48 @@
 BASICALLY a top down pixel couch multiplayer game where you play as blobs that have bows to shoot and k/o
 i got inspiration from "boomerang fu" and "Bopl Battle" so yeah cool game to say the least
 
+HOW TO RUN:
+1) download off of the git
+2) open in godot
+3) play
+
+OR:
+1) open the demo link on itch io
+[text](https://koshuub.itch.io/charge-n-pop)
+
+CONTROLS:
+
+Keyboard + Mouse:
+
+WASD to move your blob around
+
+Mouse to aim your bow
+
+Hold LMB to charge the bow
+
+Release LMB to shoot
+
+Space to dash
+
+F to parry (if you time it right you deflect the arrow back at the enemy)
+
+Q to use your held ability
+
+Gamepad:
+
+Left Stick to move
+
+Right Stick to aim
+
+Hold RT to charge and release to shoot
+
+A/RB to dash
+
+LT to parry
+
+X/LB to use abilities
+
+
 
 heres the detailed description:
 
@@ -22,3 +64,9 @@ EVEN THO this game is better with friends its still fun when playing with bots b
 You also have to be VERY carefull on where you shoot bcuz in this game you actually can also hit urself XD
 
 jus imagine dying urself while playing with your friends, embarrasinggg [:
+
+This is jus so inspiring for my friennds AND ME XDD 
+bcuz we are all jus too lazy to do stuff and the fact that i started ADN finished this thing is jus insane to me ngl that i finished it all in jus 1 weekend (tho i still have to do tons of homework UNFORTUNATELY)
+
+but in my opinion this is SO worth it
+cuz its jus cool
