@@ -2,7 +2,7 @@
 BASICALLY a top down pixel couch multiplayer game where you play as blobs that have bows to shoot and k/o
 i got inspiration from "boomerang fu" and "Bopl Battle" so yeah cool game to say the least
 
-HOW TO RUN:
+HOW TO RUN:  
 1) download off of the git
 2) open in godot
 3) play
